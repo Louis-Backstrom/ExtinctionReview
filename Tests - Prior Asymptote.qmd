@@ -618,8 +618,8 @@ comparison_plot <- ggplot(prior_asymptote) +
     size = 2
   ) +
   scale_x_continuous(
-    limits = c(extinction_time, extinction_time * 1.4),
-    breaks = seq(extinction_time, extinction_time * 1.4,
+    limits = c(extinction_time, extinction_time * 1.6),
+    breaks = seq(extinction_time, extinction_time * 1.6,
       by = extinction_time / 10
     ),
     labels = function(x) {
