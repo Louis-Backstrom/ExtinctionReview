@@ -1966,7 +1966,7 @@
     },
     "dodo": {
       "Package": "dodo",
-      "Version": "2.8.4",
+      "Version": "2.10.0",
       "Source": "GitHub",
       "Type": "Package",
       "Title": "Extinction Models in R",
@@ -1976,6 +1976,9 @@
       "URL": "https://louis-backstrom.github.io/dodo/",
       "Depends": [
         "R (>= 4.4)"
+      ],
+      "Suggests": [
+        "future"
       ],
       "Imports": [
         "coda",
@@ -1996,7 +1999,7 @@
       "RemoteUsername": "Louis-Backstrom",
       "RemoteRepo": "dodo",
       "RemoteRef": "development",
-      "RemoteSha": "516a83412da57bf6ab46a55d54e32af437eb1d3a"
+      "RemoteSha": "8b183d8de4ef1984d943193ba41af23a10e596d0"
     },
     "dplyr": {
       "Package": "dplyr",
@@ -5178,7 +5181,7 @@
       "RemoteUsername": "rstudio",
       "RemoteRepo": "renv",
       "RemoteRef": "main",
-      "RemoteSha": "f3da1726252846650cb926490c06e2a63db64bf4",
+      "RemoteSha": "b18c988d1bf68bf66aec5f224a34e579b0beec81",
       "RemoteHost": "api.github.com"
     },
     "reprex": {

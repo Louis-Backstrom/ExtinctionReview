@@ -3,8 +3,8 @@ local({
 
   # the requested version of renv
   version <- "1.3.1.9000"
-  attr(version, "md5") <- "b45004d25a27d87157fd1a168e7dcf09"
-  attr(version, "sha") <- "f3da1726252846650cb926490c06e2a63db64bf4"
+  attr(version, "md5") <- "ff5c56ea1fee30f29a4a989738d1569d"
+  attr(version, "sha") <- "b18c988d1bf68bf66aec5f224a34e579b0beec81"
 
   # the project directory
   project <- Sys.getenv("RENV_PROJECT")

@@ -639,5 +639,6 @@ comparison_plot <- ggplot(prior_lag) +
     y = "Average Type I Error Rate"
   )
 
+saveRDS(comparison_plot, "Outputs/Tests/Prior Lag/comparison_plot.rds")
 comparison_plot
 ```

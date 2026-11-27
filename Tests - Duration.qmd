@@ -647,5 +647,6 @@ comparison_plot <- ggplot(duration) +
     y = "Average Type I Error Rate"
   )
 
+saveRDS(comparison_plot, "Outputs/Tests/Duration/comparison_plot.rds")
 comparison_plot
 ```

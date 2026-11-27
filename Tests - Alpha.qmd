@@ -50,7 +50,7 @@ overwrite <- FALSE
 beta <- 0.2
 
 # Vary
-alphas <- alphas <- c(0.0010, 0.0025, 0.0005, 0.0100, 0.0250, 0.0500, 0.1000)
+alphas <- alphas <- c(0.0010, 0.0025, 0.0050, 0.0100, 0.0250, 0.0500, 0.1000)
 
 # Keep Constant
 extinction_time <- 100
@@ -640,5 +640,6 @@ comparison_plot <- ggplot(prior_asymptote) +
     y = "Average Type I Error Rate"
   )
 
+saveRDS(comparison_plot, "Outputs/Tests/Alpha/comparison_plot.rds")
 comparison_plot
 ```

@@ -638,5 +638,6 @@ comparison_plot <- ggplot(prior_rate) +
     y = "Average Type I Error Rate"
   )
 
+saveRDS(comparison_plot, "Outputs/Tests/Prior Rate/comparison_plot.rds")
 comparison_plot
 ```
