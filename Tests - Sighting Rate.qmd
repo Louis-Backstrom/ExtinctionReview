@@ -58,8 +58,8 @@ extinction_time <- 100
 test_times <- seq(0, 100, by = 1) + extinction_time
 
 theta_max <- c(1, 10)
-g <- 0
-lambda <- c(1, 1)
+g <- 10
+lambda <- c(1, 5)
 
 # Grids
 iterations_extinct <- 1:50
@@ -105,9 +105,11 @@ Set up functions for models:
 ```{r model-functions}
 run_model <- function(records, alpha, test_time) {
   out <- BA26B1(
-    records = records, alpha = alpha, init.time = 1, test.time = test_time,
+    records = records, alpha = alpha, ci.type = "one-sided",
+    init.time = 1, test.time = test_time,
     priors = list(theta_max = theta_max, g = g, lambda = lambda),
-    n.chains = 1, n.iter = 11e3, n.burnin = 1e3, n.thin = 10
+    n.chains = 1, n.iter = 11e3, n.burnin = 1e3, n.thin = 10,
+    do.diagnostics = FALSE
   )
 
   return(out)
@@ -613,10 +615,7 @@ comparison_plot <- ggplot(sighting_rate) +
     aes(x = threshold, y = error_rate),
     linewidth = 1
   ) +
-  geom_point(
-    aes(x = threshold, y = error_rate),
-    size = 2
-  ) +
+  geom_point(aes(x = threshold, y = error_rate, size = pse)) +
   scale_x_continuous(
     limits = c(extinction_time, extinction_time * 1.6),
     breaks = seq(extinction_time, extinction_time * 1.6,
@@ -628,6 +627,7 @@ comparison_plot <- ggplot(sighting_rate) +
     expand = expansion(mult = c(0.05, 0.1))
   ) +
   scale_y_continuous(limits = c(0, 0.2), breaks = seq(0, 0.2, by = 0.05)) +
+  scale_size_discrete(range = c(2, 4)) +
   theme_classic() +
   theme(legend.position = "none") +
   labs(

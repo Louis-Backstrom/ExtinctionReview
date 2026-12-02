@@ -36,11 +36,11 @@ duration_plot <- readRDS("Outputs/Tests/Duration/comparison_plot.rds") +
 sighting_rate_plot <- readRDS("Outputs/Tests/Sighting Rate/comparison_plot.rds") +
   labs(title = "C) True Sighting Rate")
 prior_rate_plot <- readRDS("Outputs/Tests/Prior Rate/comparison_plot.rds") +
-  labs(title = expression("D) Prior Sighting Rate " * lambda))
+  labs(title = expression("D) Sighting Rate Prior " * italic(d)))
 prior_lag_plot <- readRDS("Outputs/Tests/Prior Lag/comparison_plot.rds") +
-  labs(title = expression("E) Penalisation of Extinction Hazard Prior " * italic(g)))
+  labs(title = expression("E) Extinction Hazard Hyperprior " * italic(g)))
 prior_asymptote_plot <- readRDS("Outputs/Tests/Prior Asymptote/comparison_plot.rds") +
-  labs(title = expression("F) Asymptote of Extinction Hazard Prior " * theta[max]))
+  labs(title = expression("F) Extinction Hazard Hyperprior " * italic(b)))
 ```
 
 # Comparison
@@ -48,12 +48,12 @@ prior_asymptote_plot <- readRDS("Outputs/Tests/Prior Asymptote/comparison_plot.r
 ```{r comparison}
 #| fig-dpi: 600
 #| fig-width: 9
-#| fig-height: 12
+#| fig-height: 11
 all_plot <- ggarrange(alpha_plot, duration_plot,
   sighting_rate_plot, prior_rate_plot,
   prior_lag_plot, prior_asymptote_plot,
   ncol = 2, nrow = 3
 )
-ggsave("Figure_M2.svg", all_plot, width = 9, height = 3)
+ggsave("Figure_M2.svg", all_plot, width = 9, height = 11)
 all_plot
 ```

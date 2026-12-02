@@ -235,7 +235,8 @@ run_model <- function(model, records, surveys, effort, alpha, test_time) {
       threshold = certainty_threshold, prior = c(0, 1), n.iter = 10e4
     ),
     "LE14B2" = LE14B2(
-      records = records$ubin, alpha = alpha, init.time = init_time,
+      records = records$ubin, alpha = alpha, ci.type = "one-sided",
+      init.time = init_time,
       n.chains = 4, n.iter = 11e4, n.burnin = 1e4, n.thin = 10
     ),
     "SB14B1" = SB14B1(
@@ -283,51 +284,57 @@ run_model <- function(model, records, surveys, effort, alpha, test_time) {
       pi = 0.5
     ),
     "KO20B1" = KO20B1(
-      records = records$cbin, alpha = alpha, init.time = init_time,
-      test.time = test_time, n.chains = 4, n.iter = 11e4,
-      n.burnin = 1e4, n.thin = 10
+      records = records$cbin, alpha = alpha, ci.type = "one-sided",
+      init.time = init_time, test.time = test_time,
+      n.chains = 4, n.iter = 11e4, n.burnin = 1e4, n.thin = 10
     ),
     "KO20B2" = KO20B2(
-      records = records$ubin, alpha = alpha, init.time = init_time,
-      test.time = test_time, record.check = "remove",
+      records = records$ubin, alpha = alpha, ci.type = "one-sided",
+      init.time = init_time, test.time = test_time, record.check = "remove",
       n.chains = 4, n.iter = 11e4, n.burnin = 1e4, n.thin = 10
     ),
     "KO21B1" = KO21B1(
-      records = records$ubin, alpha = alpha, init.time = init_time,
-      test.time = test_time, n.chains = 4, n.iter = 11e4,
-      n.burnin = 1e4, n.thin = 10
+      records = records$ubin, alpha = alpha, ci.type = "one-sided",
+      init.time = init_time, test.time = test_time,
+      n.chains = 4, n.iter = 11e4, n.burnin = 1e4, n.thin = 10
     ),
     "BA26B1" = BA26B1(
-      records = records$cdis, alpha = alpha, init.time = init_time,
-      test.time = test_time,
-      priors = list(theta_max = c(1, 10), g = 10, lambda = c(1, 1)),
-      n.chains = 1, n.iter = 11e4, n.burnin = 1e4, n.thin = 10
+      records = records$cdis, alpha = alpha, ci.type = "one-sided",
+      init.time = init_time, test.time = test_time,
+      priors = list(theta_max = c(1, 10), g = 10, lambda = c(1, 5)),
+      n.chains = 4, n.iter = 11e4, n.burnin = 1e4, n.thin = 10,
+      do.diagnostics = FALSE
     ),
     "BA26B2" = BA26B2(
-      records = records$udis, alpha = alpha, init.time = init_time,
-      test.time = test_time,
+      records = records$udis, alpha = alpha, ci.type = "one-sided",
+      init.time = init_time, test.time = test_time,
       priors = list(
         theta_max = c(1, 10), g = 10,
-        lambda_v = c(1, 1), lambda_i = c(1, 1)
+        lambda_v = c(1, 5), lambda_i = c(1, 5)
       ),
-      n.chains = 1, n.iter = 11e4, n.burnin = 1e4, n.thin = 10
+      n.chains = 4, n.iter = 11e4, n.burnin = 1e4, n.thin = 10,
+      do.diagnostics = FALSE
     ),
     "BA26B3" = BA26B3(
       records = records$cdis, effort = as.data.frame(effort),
-      alpha = alpha, init.time = init_time, test.time = test_time,
-      scale.effort = TRUE, variable.selection = FALSE,
-      priors = list(theta_max = c(1, 10), g = 10, rate = 10, inclusion = NULL),
-      n.chains = 1, n.iter = 11e4, n.burnin = 1e4, n.thin = 10
+      alpha = alpha, ci.type = "one-sided",
+      init.time = init_time, test.time = test_time,
+      scale.effort = TRUE, variable.selection = TRUE,
+      priors = list(theta_max = c(1, 10), g = 10, rate = 5, inclusion = NULL),
+      n.chains = 4, n.iter = 11e4, n.burnin = 1e4, n.thin = 10,
+      do.diagnostics = FALSE
     ),
     "BA26B4" = BA26B4(
       records = records$udis, effort = as.data.frame(effort),
-      alpha = alpha, init.time = init_time, test.time = test_time,
-      scale.effort = TRUE, variable.selection = FALSE,
+      alpha = alpha, ci.type = "one-sided",
+      init.time = init_time, test.time = test_time,
+      scale.effort = TRUE, variable.selection = TRUE,
       priors = list(
-        theta_max = c(1, 10), g = 10, rate_v = 10, rate_i = 10,
+        theta_max = c(1, 10), g = 10, rate_v = 5, rate_i = 5,
         inclusion_v = NULL, inclusion_i = NULL
       ),
-      n.chains = 1, n.iter = 11e4, n.burnin = 1e4, n.thin = 10
+      n.chains = 4, n.iter = 11e4, n.burnin = 1e4, n.thin = 10,
+      do.diagnostics = FALSE
     ),
   )
 
@@ -815,6 +822,66 @@ results_plot +
     drop = FALSE, ncol = 4, nrow = 1,
     axes = "all", remove_labels = "all"
   )
+```
+
+```{r summary-condensed}
+top_models <- c("SO93F1", "MC98F1", "TH13B3", "TH17I1", "TH19B1", "KO20B2")
+vis_models <- c(top_models, new_models)
+
+all_results <- all_results %>%
+  filter(model %in% vis_models) %>%
+  mutate(model = factor(model, levels = vis_models))
+
+excluded <- all_results %>%
+  left_join(tibble(model = vis_models), ., by = "model") %>%
+  filter(is.na(isextinct)) %>%
+  select(model) %>%
+  unique() %>%
+  mutate(model = factor(model, levels = vis_models))
+
+inc_results <- all_results %>%
+  filter_out(model %in% excluded$model) %>%
+  mutate(
+    model = factor(model, levels = vis_models),
+    p.output = unlist(lapply(.$output, function(x) {
+      x[names(x) %in% c("p.extant", "p.value")]
+    })),
+    class = if_else(model %in% old_models, "Old",
+      if_else(model == "BA26B4", "Best", "New")
+    )
+  )
+
+cat("Excluded (NA outputs):", as.character(excluded$model))
+
+results_plot <- ggplot() +
+  geom_line(
+    data = inc_results,
+    aes(
+      x = test_time, y = p.output, group = model,
+      colour = class, linewidth = class, alpha = class
+    )
+  ) +
+  geom_hline(yintercept = alpha, linetype = "dashed") +
+  scale_colour_manual(values = c(
+    "Best" = "blue", "New" = "blue", "Old" = "green3"
+  )) +
+  scale_linewidth_manual(values = c(
+    "Best" = 2, "New" = 1, "Old" = 1
+  )) +
+  scale_alpha_manual(values = c(
+    "Best" = 1, "New" = 0.5, "Old" = 0.5
+  )) +
+  theme_classic() +
+  theme(
+    strip.background = element_blank(),
+    strip.text = element_text(family = "mono", face = "bold")
+  ) +
+  labs(
+    x = "Test Time",
+    y = "P(Extant) / P-Value"
+  )
+
+results_plot
 ```
 
 ```{r summary-models}
