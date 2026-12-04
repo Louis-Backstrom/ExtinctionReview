@@ -1,0 +1,802 @@
+---
+title: "Simulation D | Extinct"
+format: 
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+editor: visual
+execute: 
+  warning: false
+lightbox: true
+---
+
+# Setup
+
+Install `dodo` (if needed):
+
+```{r install-dodo, output=FALSE}
+renv::install("Louis-Backstrom/dodo@development")
+```
+
+```{r dodo-version}
+cat("Using dodo version", as.character(packageVersion("dodo")))
+```
+
+Load libraries:
+
+```{r load-libraries}
+library(dodo)
+library(tidyverse)
+library(future)
+library(furrr)
+library(ggh4x)
+```
+
+Get models:
+
+```{r get-models}
+new_models <- c("BA26B1", "BA26B2", "BA26B3", "BA26B4")
+old_models <- c("SO93F1", "MC98F1", "TH13B3", "TH17I1", "TH19B1", "KO20B2")
+
+models <- c(old_models, new_models)
+```
+
+Set up parallel processing:
+
+```{r setup-parallel}
+plan(multisession, workers = floor(availableCores() * 0.75))
+# plan(sequential)
+```
+
+Set key parameters:
+
+```{r overwrite}
+overwrite <- FALSE
+```
+
+```{r parameters}
+alpha <- 0.05
+beta <- 0.2
+
+certainty_classes <- tibble(
+  class = c("X", "Y"),
+  beta_1 = c(25, 2),
+  beta_2 = c(1, 3),
+  certain = c(TRUE, FALSE)
+)
+
+certainty_threshold <- 0.9
+
+extinction_time <- 100
+
+n <- 100
+iterations <- seq_len(n)
+
+t <- 0:(extinction_time * 1.5 - 1)
+extant <- t <= extinction_time
+
+test_times <- seq(extinction_time, length(t), by = 5)
+grid <- expand.grid(test_time = test_times, iteration = iterations)
+```
+
+Set up functions for records, surveys, and effort:
+
+```{r functions}
+rtruncbeta <- function(n, shape1, shape2, min = 0, max = 1) {
+  if (n == 0) {
+    return(numeric(0))
+  }
+  u <- runif(n, pbeta(min, shape1, shape2), pbeta(max, shape1, shape2))
+  return(qbeta(u, shape1, shape2))
+}
+
+create_raw_records <- function(
+  records_c, records_u, certainty_classes, certainty_threshold
+) {
+  counts <- list(X = records_c, Y = records_u)
+
+  map_dfr(seq_len(nrow(certainty_classes)), function(i) {
+    class_i <- certainty_classes$class[i]
+    times_i <- rep(seq_along(counts[[class_i]]), counts[[class_i]])
+
+    if (length(times_i) == 0) {
+      return(tibble(
+        time = numeric(0),
+        p_ci_min = numeric(0),
+        p_ci = numeric(0),
+        p_ci_max = numeric(0),
+        class = character(0)
+      ))
+    }
+
+    limits <- if (certainty_classes$certain[i]) {
+      c(certainty_threshold, 1)
+    } else {
+      c(0, certainty_threshold)
+    }
+
+    scores_i <- rtruncbeta(
+      n = length(times_i),
+      shape1 = certainty_classes$beta_1[i],
+      shape2 = certainty_classes$beta_2[i],
+      min = limits[1],
+      max = limits[2]
+    )
+
+    tibble(
+      time = times_i,
+      p_ci_min = scores_i,
+      p_ci = scores_i,
+      p_ci_max = scores_i,
+      class = class_i
+    )
+  }) %>%
+    arrange(time) %>%
+    as.data.frame()
+}
+
+create_records <- function(
+  records, test_time, certainty_classes, certainty_threshold
+) {
+  records <- records %>%
+    filter(time <= test_time)
+
+  dodo_records <- convert_dodo(
+    records,
+    init.time = 1, test.time = test_time,
+    threshold = certainty_threshold, unique = FALSE, aggregate = "max",
+    time = "time", certainty = "p_ci",
+    certainty_lower = "p_ci_min", certainty_upper = "p_ci_max"
+  )
+
+  umcb <- tibble(time = 1:test_time)
+
+  for (class_i in certainty_classes$class) {
+    counts <- table(factor(
+      records$time[records$class == class_i],
+      levels = 1:test_time
+    ))
+
+    umcb[[paste0("records_", class_i)]] <- as.integer(counts > 0)
+  }
+
+  dodo_records$umcb <- umcb
+
+  return(dodo_records)
+}
+
+create_surveys <- function(test_time, epss, pirs) {
+  surveys <- tibble(
+    time = 1:test_time,
+    survey = FALSE,
+    epsilon = epss[1:test_time],
+    epsilon_lower = epss[1:test_time],
+    epsilon_upper = epss[1:test_time],
+    p_i = sqrt(pirs[1:test_time]),
+    p_i_lower = sqrt(pirs[1:test_time]),
+    p_i_upper = sqrt(pirs[1:test_time]),
+    p_r = sqrt(pirs[1:test_time]),
+    p_r_lower = sqrt(pirs[1:test_time]),
+    p_r_upper = sqrt(pirs[1:test_time])
+  )
+
+  return(surveys)
+}
+
+create_effort <- function(test_time, epss) {
+  effort <- epss[1:test_time]
+
+  return(effort)
+}
+```
+
+Set up functions for models:
+
+```{r model-functions}
+run_model <- function(model, records, surveys, effort, alpha, test_time) {
+  out <- switch(model,
+    "SO93F1" = SO93F1(
+      records = records$ccon, alpha = alpha, init.time = 1,
+      test.time = test_time
+    ),
+    "MC98F1" = MC98F1(
+      records = records$cdis, effort = effort
+    ),
+    "TH13B3" = TH13B3(
+      records = records$umcb,
+      priors = list(
+        p = list(p1 = c(0, 1), p2 = c(0, 1)),
+        q = list(q1 = c(1, 1), q2 = c(0, 1))
+      ),
+      certain = c(1), PXT = NULL, PE = NULL,
+      n.iter = 10e3, pb = FALSE
+    ),
+    "TH17I1" = TH17I1(
+      records = records$iucn, surveys = surveys
+    ),
+    "TH19B1" = TH19B1(
+      records = records$iucn, surveys = surveys,
+      init.time = max(records$ccon) + 1, test.time = test_time,
+      pi = 0.5
+    ),
+    "KO20B2" = KO20B2(
+      records = records$ubin, alpha = alpha, ci.type = "one-sided",
+      init.time = 1, test.time = test_time, record.check = "remove",
+      n.chains = 1, n.iter = 11e3, n.burnin = 1e3, n.thin = 10
+    ),
+    "BA26B1" = BA26B1(
+      records = records$cdis, alpha = alpha, ci.type = "one-sided",
+      init.time = 1, test.time = test_time,
+      priors = list(theta_max = c(1, 10), g = 10, lambda = c(1, 5)),
+      n.chains = 1, n.iter = 11e3, n.burnin = 1e3, n.thin = 10,
+      do.diagnostics = FALSE
+    ),
+    "BA26B2" = BA26B2(
+      records = records$udis, alpha = alpha, ci.type = "one-sided",
+      init.time = 1, test.time = test_time,
+      priors = list(
+        theta_max = c(1, 10), g = 10,
+        lambda_v = c(1, 5), lambda_i = c(1, 5)
+      ),
+      n.chains = 1, n.iter = 11e3, n.burnin = 1e3, n.thin = 10,
+      do.diagnostics = FALSE
+    ),
+    "BA26B3" = BA26B3(
+      records = records$cdis, effort = as.data.frame(effort), alpha = alpha,
+      ci.type = "one-sided", init.time = 1, test.time = test_time,
+      scale.effort = FALSE, variable.selection = FALSE,
+      priors = list(theta_max = c(1, 10), g = 10, rate = 5, inclusion = NULL),
+      n.chains = 1, n.iter = 11e3, n.burnin = 1e3, n.thin = 10,
+      do.diagnostics = FALSE
+    ),
+    "BA26B4" = BA26B4(
+      records = records$udis, effort = as.data.frame(effort), alpha = alpha,
+      ci.type = "one-sided", init.time = 1, test.time = test_time,
+      scale.effort = FALSE, variable.selection = FALSE,
+      priors = list(
+        theta_max = c(1, 10), g = 10, rate_v = 5, rate_i = 5,
+        inclusion_v = NULL, inclusion_i = NULL
+      ),
+      n.chains = 1, n.iter = 11e3, n.burnin = 1e3, n.thin = 10,
+      do.diagnostics = FALSE
+    ),
+  )
+
+  if (is.null(out)) {
+    stop("Unknown model name: ", model)
+  }
+
+  return(out)
+}
+
+test_model <- function(model, output, alpha, test_time) {
+  out <- switch(model,
+    "SO93F1" = output$p.value < alpha,
+    "MC98F1" = output$p.value < alpha,
+    "TH13B3" = output$p.extant < alpha,
+    "TH17I1" = output$p.extant < alpha,
+    "TH19B1" = output$p.extant < alpha,
+    "KO20B2" = output$p.extant < alpha,
+    "BA26B1" = output$p.extant < alpha,
+    "BA26B2" = output$p.extant < alpha,
+    "BA26B3" = output$p.extant < alpha,
+    "BA26B4" = output$p.extant < alpha,
+  )
+
+  if (is.null(out)) {
+    stop("Unknown model name: ", model)
+  }
+
+  return(out)
+}
+```
+
+Set up output directory:
+
+```{r directory}
+dir.create(file.path("Outputs", "Simulations", "D", "Extinct"),
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+```
+
+# Run
+
+Generate datasets:
+
+```{r generate-datasets}
+set.seed(1234)
+
+pi_e <- rbeta(n, 5, 5)
+
+eps_start <- rbeta(n, 4, 5)
+eps_rate <- rbeta(n, 1, 20)
+
+pir_start <- rbeta(n, 15, 4)
+pir_rate <- rbeta(n, 1, 100)
+
+inv_start <- rexp(n, 10)
+inv_rate <- abs(rnorm(n, 0, 0.005))
+
+epss <- t(vapply(
+  seq_len(n),
+  function(i) {
+    1 - (1 - eps_start[i]) * exp(-eps_rate[i] * t)
+  },
+  numeric(length(t))
+))
+
+pirs <- t(vapply(
+  seq_len(n),
+  function(i) {
+    pir_start[i] * exp(-pir_rate[i] * t)
+  },
+  numeric(length(t))
+))
+
+invs <- t(vapply(
+  seq_len(n),
+  function(i) {
+    inv_start[i] + inv_rate[i] * t
+  },
+  numeric(length(t))
+))
+
+pses <- epss * pirs
+pses_v <- pses * matrix(extant, nrow = n, ncol = length(t), byrow = TRUE)
+pses_i <- pses * invs
+pses_c <- pses_v * pi_e
+pses_u <- pses_v * (1 - pi_e) + pses_i
+
+records_c <- t(vapply(
+  seq_len(n),
+  function(i) {
+    repeat {
+      counts <- rpois(length(t), pses_c[i, ])
+
+      if (sum(counts[seq_len(extinction_time)]) > 0) {
+        break
+      }
+    }
+
+    return(counts)
+  },
+  numeric(length(t))
+))
+
+stopifnot(all(rowSums(records_c) > 0))
+
+
+records_u <- matrix(
+  rpois(length(pses_u), pses_u),
+  nrow = nrow(pses_u)
+)
+
+raw_records <- map(iterations, function(iteration) {
+  create_raw_records(
+    records_c = records_c[iteration, ],
+    records_u = records_u[iteration, ],
+    certainty_classes = certainty_classes,
+    certainty_threshold = certainty_threshold
+  )
+})
+
+rse_data <- grid %>%
+  mutate(data = pmap(
+    list(test_time, iteration),
+    function(test_time, iteration) {
+      records <- create_records(
+        records = raw_records[[iteration]],
+        test_time = test_time,
+        certainty_classes = certainty_classes,
+        certainty_threshold = certainty_threshold
+      )
+      surveys <- create_surveys(
+        test_time = test_time,
+        epss = epss[iteration, ],
+        pirs = pirs[iteration, ]
+      )
+      effort <- create_effort(
+        test_time = test_time,
+        epss = epss[iteration, ]
+      )
+
+      return(list(records = records, surveys = surveys, effort = effort))
+    }
+  ))
+
+stopifnot(nrow(rse_data) == nrow(grid))
+saveRDS(rse_data, "Outputs/Simulations/D/Extinct/simulated_datasets.rds")
+```
+
+Run models:
+
+```{r run-models}
+if (file.exists("Outputs/Simulations/D/Extinct/model_times.rds")) {
+  model_times <- readRDS("Outputs/Simulations/D/Extinct/model_times.rds")
+} else {
+  model_times <- tibble(
+    model = character(), run_time = numeric(),
+    end_time = POSIXct()
+  )
+}
+
+for (model in models) {
+  model_start <- Sys.time()
+  model_ran <- FALSE
+
+  model_file <- file.path("Outputs", "Simulations", "D", "Extinct", paste0(model, ".rds"))
+
+  valid_file <- FALSE
+  if (file.exists(model_file)) {
+    check <- readRDS(model_file)
+    if (!is.null(check$results) && nrow(check$results) == nrow(grid)) {
+      valid_file <- TRUE
+    }
+    rm(check)
+  }
+
+  if (!valid_file || overwrite == TRUE) {
+    model_ran <- TRUE
+
+    results <- future_map(seq_len(nrow(grid)), function(idx) {
+      iteration <- grid$iteration[idx]
+      test_time <- grid$test_time[idx]
+
+      data_i <- rse_data$data[[idx]]
+
+      iteration_start <- Sys.time()
+
+      warning_msg <- character()
+      error_msg <- NA_character_
+
+      output <- tryCatch(
+        withCallingHandlers(
+          run_model(
+            model = model, records = data_i$records,
+            surveys = data_i$surveys, effort = data_i$effort,
+            alpha = alpha, test_time = test_time
+          ),
+          warning = function(w) {
+            warning_msg <<- c(warning_msg, conditionMessage(w))
+            invokeRestart("muffleWarning")
+          }
+        ),
+        error = function(e) {
+          error_msg <<- conditionMessage(e)
+          NULL
+        }
+      )
+
+      i_time <- difftime(Sys.time(), iteration_start, units = "secs") %>%
+        as.numeric()
+
+      result <- if (is.null(output)) {
+        tibble(
+          model = model, iteration = iteration, test_time = test_time,
+          isextinct = NA, warning = length(warning_msg) > 0, error = TRUE,
+          warning_msg = if (length(warning_msg) > 0) {
+            paste(unique(warning_msg), collapse = " | ")
+          } else {
+            NA_character_
+          },
+          error_msg = if (length(error_msg) > 0) {
+            paste(unique(error_msg), collapse = " | ")
+          } else {
+            NA_character_
+          }, run_time = i_time, end_time = Sys.time()
+        )
+      } else {
+        tibble(
+          model = model, iteration = iteration, test_time = test_time,
+          isextinct = test_model(model, output, alpha, test_time),
+          warning = length(warning_msg) > 0, error = FALSE,
+          warning_msg = if (length(warning_msg) > 0) {
+            paste(unique(warning_msg), collapse = " | ")
+          } else {
+            NA_character_
+          },
+          error_msg = NA_character_, run_time = i_time, end_time = Sys.time()
+        )
+      }
+
+      rm(output)
+      gc()
+
+      return(result)
+    }, .options = furrr_options(seed = TRUE))
+
+    all_results <- bind_rows(results)
+
+    saveRDS(list(model = model, results = all_results), model_file)
+  }
+
+  if (model_ran == TRUE) {
+    m_time <- as.numeric(difftime(Sys.time(), model_start, units = "secs"))
+
+    model_times <- model_times %>%
+      filter(model != !!model) %>%
+      bind_rows(tibble(
+        model = model, run_time = m_time,
+        end_time = Sys.time()
+      ))
+  }
+
+  gc()
+}
+
+saveRDS(model_times, "Outputs/Simulations/D/Extinct/model_times.rds")
+```
+
+# Finish
+
+Results:
+
+```{r results}
+model_files <- list.files(
+  "Outputs/Simulations/D/Extinct",
+  pattern = "\\.rds$", full.names = TRUE
+)
+model_files <- model_files[!grepl("model_times\\.rds$", model_files)]
+model_files <- model_files[!grepl("simulated_datasets\\.rds$", model_files)]
+
+all_results <- map_dfr(model_files, function(model_file) {
+  results_file <- readRDS(model_file)
+
+  if (!is.null(results_file$results)) {
+    results_file$results
+  } else {
+    warning("No results in ", basename(model_file))
+    NULL
+  }
+})
+
+model_times <- readRDS("Outputs/Simulations/D/Extinct/model_times.rds")
+total_time <- sum(model_times$run_time) / 60
+cat(sprintf("Total model execution time: %.2f minutes\n", total_time))
+```
+
+# Runtime
+
+```{r runtime}
+#| fig-dpi: 300
+#| fig-width: 8
+#| fig-height: 4
+ggplot(model_times) +
+  geom_col(
+    aes(x = factor(model, levels = models), y = run_time / 60)
+  ) +
+  labs(x = "Model", y = "Total Runtime (min)") +
+  theme_bw() +
+  theme(axis.text.x = element_text(
+    angle = 90, vjust = 0.5, hjust = 1, family = "mono", face = "bold"
+  ))
+```
+
+# Accuracy
+
+```{r accuracy}
+#| fig-dpi: 600
+#| fig-width: 9
+#| fig-height: 3
+all_results <- all_results %>%
+  mutate(model = factor(model, levels = models))
+
+results_summary <- all_results %>%
+  group_by(model, test_time, isextinct) %>%
+  tally() %>%
+  group_by(model, test_time) %>%
+  mutate(prop = n / sum(n))
+
+predictions <- tibble(
+  model = character(),
+  test_time = integer(),
+  lci = numeric(),
+  fit = numeric(),
+  uci = numeric()
+)
+
+thresholds <- tibble(
+  model = models,
+  threshold = rep(NA_real_, length(models))
+)
+
+for (model_i in unique(all_results$model)) {
+  estimates <- all_results %>%
+    filter(model == model_i)
+
+  accuracy_model_i <- glm(
+    data = estimates,
+    formula = isextinct ~ test_time,
+    family = "binomial"
+  )
+
+  prediction_i <- predict(accuracy_model_i, newdata = data.frame(
+    test_time = min(test_times):max(test_times)
+  ), se.fit = TRUE) %>%
+    bind_cols(data.frame(test_time = min(test_times):max(test_times)), .) %>%
+    mutate(
+      lci = plogis(fit + qnorm(0.025) * se.fit),
+      uci = plogis(fit + qnorm(0.975) * se.fit),
+      fit = plogis(fit),
+      model = model_i
+    ) %>%
+    select(model, test_time, lci, fit, uci)
+
+  predictions <- bind_rows(predictions, prediction_i)
+
+  threshold <- (qlogis(1 - beta) - accuracy_model_i$coefficients[1]) /
+    accuracy_model_i$coefficients[2]
+
+  if (threshold < extinction_time) {
+    threshold <- extinction_time
+  }
+
+  thresholds[thresholds$model == model_i, ]$threshold <- threshold
+}
+
+thresholds <- thresholds %>%
+  mutate(model = factor(model, levels = models))
+
+saveRDS(thresholds, "Outputs/Simulations/D/Extinct/thresholds.rds")
+
+predictions <- predictions %>%
+  mutate(model = factor(model, levels = models))
+
+saveRDS(predictions, "Outputs/Simulations/D/Extinct/predictions.rds")
+
+accuracy_plot <- ggplot() +
+  geom_line(
+    data = predictions,
+    aes(x = test_time, y = fit),
+    linewidth = 1
+  ) +
+  geom_point(
+    data = results_summary,
+    aes(x = test_time, y = isextinct, size = prop)
+  ) +
+  geom_vline(
+    data = thresholds,
+    aes(xintercept = threshold),
+    linetype = "dashed",
+    colour = "darkblue"
+  ) +
+  geom_hline(
+    data = thresholds,
+    aes(yintercept = 1 - beta),
+    linetype = "dashed",
+    colour = "darkblue"
+  ) +
+  scale_x_continuous(
+    limits = c(extinction_time, extinction_time * 1.5),
+    breaks = c(extinction_time, extinction_time * 1.25, extinction_time * 1.5),
+    expand = c(0.1, 0.1)
+  ) +
+  scale_y_continuous(breaks = c(0, 0.5, 1)) +
+  scale_size_continuous(range = c(0, 1)) +
+  theme_classic() +
+  theme(
+    legend.position = "none", strip.background = element_blank(),
+    strip.text = element_text(family = "mono", face = "bold")
+  ) +
+  labs(
+    x = paste0("Test Time (Extinction at Time ", extinction_time, ")"),
+    y = "Power"
+  )
+
+accuracy_plot +
+  facet_wrap2(~model,
+    drop = FALSE, ncol = 5, nrow = 2,
+    axes = "all", remove_labels = "all"
+  )
+
+ggsave("FigureS10.svg", width = 9, height = 3, device = function(...) {
+  svglite::svglite(..., system_fonts = list(mono = "Courier New"))
+})
+```
+
+# Errors, Warnings, etc.
+
+```{r issues}
+all_results %>%
+  filter(is.na(warning_msg) == FALSE) %>%
+  group_by(model, warning_msg) %>%
+  tally() %>%
+  print(n = Inf)
+
+all_results %>%
+  filter(is.na(error_msg) == FALSE) %>%
+  group_by(model, error_msg) %>%
+  tally() %>%
+  print(n = Inf)
+```
+
+# Sighting Rates
+
+```{r simulated-sighting-rates}
+#| fig-dpi: 600
+#| fig-width: 8
+#| fig-height: 5
+pses_plot <- bind_rows(
+  as_tibble(pses_v) %>%
+    mutate(iteration = row_number(), record_type = "Valid"),
+  as_tibble(pses_i) %>%
+    mutate(iteration = row_number(), record_type = "Invalid"),
+  as_tibble(pses_c) %>%
+    mutate(iteration = row_number(), record_type = "Certain"),
+  as_tibble(pses_u) %>%
+    mutate(iteration = row_number(), record_type = "Uncertain")
+) %>%
+  pivot_longer(
+    cols = starts_with("V"), names_to = "time", values_to = "sighting_rate"
+  ) %>%
+  mutate(
+    time = as.integer(str_remove(time, "V")) - 1,
+    record_type = factor(
+      record_type,
+      levels = c("Valid", "Invalid", "Certain", "Uncertain")
+    )
+  )
+
+pses_mean <- pses_plot %>%
+  group_by(record_type, time) %>%
+  summarise(sighting_rate = mean(sighting_rate), .groups = "drop")
+
+extinction_drop <- pses_mean %>%
+  filter(record_type != "Invalid", time == extinction_time + 1) %>%
+  mutate(time = extinction_time)
+
+pses_mean <- bind_rows(pses_mean, extinction_drop) %>%
+  arrange(record_type, time)
+
+extinction_drop <- pses_plot %>%
+  filter(record_type != "Invalid", time == extinction_time + 1) %>%
+  mutate(time = extinction_time)
+
+pses_plot <- bind_rows(pses_plot, extinction_drop) %>%
+  arrange(record_type, iteration, time, desc(sighting_rate))
+
+set.seed(1234)
+pses_plot <- pses_plot %>%
+  filter(
+    iteration %in% sample(unique(pses_plot$iteration), 100),
+    time %% 2 == 0
+  )
+pses_mean <- pses_mean %>%
+  filter(time %% 2 == 0)
+
+sighting_rate_plot <- ggplot() +
+  geom_line(
+    data = pses_plot,
+    aes(
+      x = time,
+      y = sighting_rate,
+      group = interaction(record_type, iteration),
+      colour = record_type
+    ),
+    alpha = 0.1, linewidth = 0.3
+  ) +
+  geom_line(
+    data = pses_mean,
+    aes(x = time, y = sighting_rate),
+    colour = "black",
+    linewidth = 1
+  ) +
+  facet_wrap(~record_type, ncol = 2, scales = "fixed") +
+  scale_colour_manual(
+    values = c(
+      Valid = "darkblue", Invalid = "darkred",
+      Certain = "darkgreen", Uncertain = "goldenrod"
+    )
+  ) +
+  labs(x = "Time", y = "Sighting Rate") +
+  theme_classic() +
+  theme(
+    legend.position = "none",
+    strip.background = element_blank()
+  )
+
+saveRDS(sighting_rate_plot, "Outputs/Simulations/D/Extinct/sighting_rates.rds")
+sighting_rate_plot
+```

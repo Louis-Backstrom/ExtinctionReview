@@ -2582,34 +2582,6 @@
       "Maintainer": "Hadley Wickham <hadley@posit.co>",
       "Repository": "https://packagemanager.posit.co/cran/latest"
     },
-    "ggbrace": {
-      "Package": "ggbrace",
-      "Version": "0.1.2",
-      "Source": "Repository",
-      "Type": "Package",
-      "Title": "Curly Braces for 'ggplot2'",
-      "Depends": [
-        "R (>= 4.3)"
-      ],
-      "Imports": [
-        "ggplot2 (>= 3.4.2)",
-        "stats (>= 4.3.1)"
-      ],
-      "Description": "Provides curly braces and square brackets in 'ggplot2' plus matching text. stat_brace() plots braces/brackets to embrace data. stat_bracetext() plots corresponding text, fitting to the braces from stat_brace().",
-      "License": "MIT + file LICENSE",
-      "Encoding": "UTF-8",
-      "RoxygenNote": "7.3.2",
-      "URL": "https://github.com/NicolasH2/ggbrace",
-      "Suggests": [
-        "knitr",
-        "rmarkdown"
-      ],
-      "Authors@R": "person(\"Nicolas\", \"Huber\", , \"info.huber@aol.de\", role = c(\"aut\", \"cre\", \"cph\"))",
-      "NeedsCompilation": "no",
-      "Author": "Nicolas Huber [aut, cre, cph]",
-      "Maintainer": "Nicolas Huber <info.huber@aol.de>",
-      "Repository": "CRAN"
-    },
     "ggh4x": {
       "Package": "ggh4x",
       "Version": "0.3.1",

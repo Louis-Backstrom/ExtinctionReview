@@ -1,0 +1,59 @@
+---
+title: "Sensitivity | Summary"
+format: 
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+editor: visual
+execute: 
+  warning: false
+lightbox: true  
+---
+
+# Setup
+
+Load libraries:
+
+```{r load-libraries}
+library(tidyverse)
+library(ggpubr)
+```
+
+Re-specify relevant parameters used in simulations:
+
+```{r parameters}
+extinction_time <- 100
+```
+
+Load in plots from sensitivity analyses:
+
+```{r load-results}
+alpha_plot <- readRDS("Outputs/Sensitivity/Alpha/comparison_plot.rds") +
+  labs(title = "A) Desired Type I Error Rate α")
+duration_plot <- readRDS("Outputs/Sensitivity/Duration/comparison_plot.rds") +
+  labs(title = "B) Duration of Sightings")
+sighting_rate_plot <- readRDS("Outputs/Sensitivity/Sighting Rate/comparison_plot.rds") +
+  labs(title = "C) True Sighting Rate")
+prior_rate_plot <- readRDS("Outputs/Sensitivity/Prior Rate/comparison_plot.rds") +
+  labs(title = expression("D) Sighting Rate Prior " * italic(d)))
+prior_lag_plot <- readRDS("Outputs/Sensitivity/Prior Lag/comparison_plot.rds") +
+  labs(title = expression("E) Extinction Hazard Hyperprior " * italic(g)))
+prior_asymptote_plot <- readRDS("Outputs/Sensitivity/Prior Asymptote/comparison_plot.rds") +
+  labs(title = expression("F) Extinction Hazard Hyperprior " * italic(b)))
+```
+
+# Comparison
+
+```{r comparison}
+#| fig-dpi: 600
+#| fig-width: 9
+#| fig-height: 11
+all_plot <- ggarrange(alpha_plot, duration_plot,
+  sighting_rate_plot, prior_rate_plot,
+  prior_lag_plot, prior_asymptote_plot,
+  ncol = 2, nrow = 3
+)
+ggsave("Figure2.svg", all_plot, width = 9, height = 11)
+all_plot
+```

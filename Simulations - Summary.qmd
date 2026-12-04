@@ -1,0 +1,104 @@
+---
+title: "Simulations | Summary"
+format: 
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+editor: visual
+execute: 
+  warning: false
+lightbox: true  
+---
+
+# Setup
+
+Load libraries:
+
+```{r load-libraries}
+library(tidyverse)
+library(ggpubr)
+library(knitr)
+```
+
+Re-specify relevant parameters used in simulations:
+
+```{r parameters}
+extinction_time <- 100
+test_time <- 100
+beta <- 0.2
+```
+
+Load in plots from simulation outputs:
+
+```{r load-results}
+scenario_a <- readRDS("Outputs/Simulations/A/comparison.rds") +
+  labs(title = "A) Constant Sighting Rate, No Invalid Sightings")
+scenario_b <- readRDS("Outputs/Simulations/B/comparison.rds") +
+  labs(title = "B) Increasing Survey Effort, Increasing Invalids")
+scenario_c <- readRDS("Outputs/Simulations/C/comparison.rds") +
+  labs(title = "C) Decreasing Detectability, Increasing Invalids")
+scenario_d <- readRDS("Outputs/Simulations/D/comparison.rds") +
+  labs(title = "D) Combined Rate Variation, Increasing Invalids")
+```
+
+```{r load-rates}
+extinct_rates_a <- readRDS("Outputs/Simulations/A/Extinct/sighting_rates.rds") +
+  labs(title = "A) Constant Sighting Rate, No Invalid Sightings")
+extinct_rates_b <- readRDS("Outputs/Simulations/B/Extinct/sighting_rates.rds") +
+  labs(title = "B) Increasing Survey Effort, Increasing Invalids")
+extinct_rates_c <- readRDS("Outputs/Simulations/C/Extinct/sighting_rates.rds") +
+  labs(title = "C) Decreasing Detectability, Increasing Invalids")
+extinct_rates_d <- readRDS("Outputs/Simulations/D/Extinct/sighting_rates.rds") +
+  labs(title = "D) Combined Rate Variation, Increasing Invalids")
+
+extant_rates_a <- readRDS("Outputs/Simulations/A/Extant/sighting_rates.rds") +
+  labs(title = "A) Constant Sighting Rate, No Invalid Sightings")
+extant_rates_b <- readRDS("Outputs/Simulations/B/Extant/sighting_rates.rds") +
+  labs(title = "B) Increasing Survey Effort, Increasing Invalids")
+extant_rates_c <- readRDS("Outputs/Simulations/C/Extant/sighting_rates.rds") +
+  labs(title = "C) Decreasing Detectability, Increasing Invalids")
+extant_rates_d <- readRDS("Outputs/Simulations/D/Extant/sighting_rates.rds") +
+  labs(title = "D) Combined Rate Variation, Increasing Invalids")
+```
+
+# Comparison
+
+```{r comparison}
+#| fig-dpi: 600
+#| fig-width: 9
+#| fig-height: 9
+comparison_plot <- ggarrange(
+  scenario_a, scenario_b, scenario_c, scenario_d,
+  ncol = 2, nrow = 2
+)
+
+ggsave("Figure1.svg", comparison_plot, width = 9, height = 9)
+comparison_plot
+```
+
+```{r extinct-rates}
+#| fig-dpi: 600
+#| fig-width: 9
+#| fig-height: 9
+extinct_rates_plot <- ggarrange(
+  extinct_rates_a, extinct_rates_b, extinct_rates_c, extinct_rates_d,
+  ncol = 2, nrow = 2
+)
+
+ggsave("FigureS2.svg", extinct_rates_plot, width = 9, height = 9)
+extinct_rates_plot
+```
+
+```{r extant-rates}
+#| fig-dpi: 600
+#| fig-width: 9
+#| fig-height: 9
+extant_rates_plot <- ggarrange(
+  extant_rates_a, extant_rates_b, extant_rates_c, extant_rates_d,
+  ncol = 2, nrow = 2
+)
+
+ggsave("FigureS3.svg", extant_rates_plot, width = 9, height = 9)
+extant_rates_plot
+```
