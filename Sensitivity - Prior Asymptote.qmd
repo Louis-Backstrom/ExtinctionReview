@@ -107,7 +107,7 @@ run_model <- function(records, alpha, test_time, theta_max_2) {
   out <- BA26B1(
     records = records, alpha = alpha, ci.type = "one-sided",
     init.time = 1, test.time = test_time,
-    priors = list(theta_max = theta_max, g = g, lambda = lambda),
+    priors = list(theta_max = c(1, theta_max_2), g = g, lambda = lambda),
     n.chains = 1, n.iter = 11e3, n.burnin = 1e3, n.thin = 10,
     do.diagnostics = FALSE
   )

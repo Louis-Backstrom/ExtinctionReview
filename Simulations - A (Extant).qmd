@@ -70,7 +70,7 @@ certainty_threshold <- 0.9
 extinction_time <- 100 # not strictly extinction - kept here for consistency!
 test_time <- extinction_time
 
-n <- 1000
+n <- 10000
 iterations <- seq_len(n)
 
 t <- 0:(test_time - 1)

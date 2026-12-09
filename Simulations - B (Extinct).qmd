@@ -70,13 +70,13 @@ certainty_threshold <- 0.9
 
 extinction_time <- 100
 
-n <- 100
+n <- 200
 iterations <- seq_len(n)
 
 t <- 0:(extinction_time * 1.5 - 1)
 extant <- t <= extinction_time
 
-test_times <- seq(extinction_time, length(t), by = 5)
+test_times <- seq(extinction_time, length(t), by = 1)
 grid <- expand.grid(test_time = test_times, iteration = iterations)
 ```
 
