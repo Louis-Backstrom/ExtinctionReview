@@ -70,21 +70,23 @@ p_r <- 0.5 # from A/B
 
 eps_start <- eps
 eps_end <- eps
-eps_rate <- 5
+eps_rate <- 3
 
 pir_start <- p_i * p_r
-pir_end <- 0
-pir_rate <- 5
+pir_end <- 0.1
+pir_rate <- 3
+
+status <- seq(1:(extinction_time * 2)) <= extinction_time
 
 epss <- eps_start + (eps_end - eps_start) * plogis(
   seq(-eps_rate, eps_rate * 2, length.out = extinction_time * 2)
 )
 
-pirs <- c(pir_start + (pir_end - pir_start) * plogis(
-  seq(-pir_rate, pir_rate, length.out = extinction_time)
-), rep(pir_end, extinction_time))
+pirs <- pir_start + (pir_end - pir_start) * plogis(
+  seq(-pir_rate, pir_rate * 2, length.out = extinction_time * 2)
+)
 
-pse <- epss * pirs
+pse <- epss * pirs * status
 
 iterations <- 1:10
 test_times <- seq(extinction_time, length(pse), by = 1)
@@ -119,8 +121,9 @@ create_surveys <- function(test_time, epss, p_i, p_r) {
   surveys <- tibble(
     time = 1:test_time, survey = FALSE, epsilon = epss[1:test_time],
     epsilon_lower = epss[1:test_time], epsilon_upper = epss[1:test_time],
-    p_i = p_i, p_i_lower = p_i, p_i_upper = p_i,
-    p_r = p_r, p_r_lower = p_r, p_r_upper = p_r
+    p_i = sqrt(pirs)[1:test_time], p_i_lower = sqrt(pirs)[1:test_time],
+    p_i_upper = sqrt(pirs)[1:test_time], p_r = sqrt(pirs)[1:test_time],
+    p_r_lower = sqrt(pirs)[1:test_time], p_r_upper = sqrt(pirs)[1:test_time]
   )
 
   return(surveys)
@@ -677,9 +680,14 @@ accuracy_plot <- ggplot() +
     aes(x = test_time, y = fit),
     linewidth = 1
   ) +
-  geom_point(
+  geom_rect(
     data = results_summary,
-    aes(x = test_time, y = isextinct, size = prop)
+    aes(
+      xmin = test_time - 0.5, xmax = test_time + 0.5,
+      ymin = ifelse(isextinct == 0, 0 - prop / 50, 1 - prop / 50),
+      ymax = ifelse(isextinct == 0, 0 + prop / 50, 1 + prop / 50)
+    ),
+    fill = "black", alpha = 0.5
   ) +
   geom_vline(
     data = thresholds,

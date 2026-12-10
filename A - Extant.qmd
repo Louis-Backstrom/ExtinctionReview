@@ -563,7 +563,7 @@ results_summary <- all_results %>%
   group_by(model, last_time, isextinct) %>%
   tally() %>%
   group_by(model, last_time) %>%
-  mutate(prop = n / sum(n))
+  mutate(prop = n / sum(n), sum_n = sum(n))
 
 predictions <- tibble(
   model = character(),
@@ -649,9 +649,15 @@ accuracy_plot <- ggplot() +
     aes(x = last_time, y = fit),
     linewidth = 1
   ) +
-  geom_point(
+  geom_rect(
     data = results_summary,
-    aes(x = last_time, y = isextinct, size = prop)
+    aes(
+      xmin = last_time - 0.5, xmax = last_time + 0.5,
+      ymin = ifelse(isextinct == 0, 0 - prop / 50, 1 - prop / 50),
+      ymax = ifelse(isextinct == 0, 0 + prop / 50, 1 + prop / 50),
+      alpha = 0.1 + (sum_n / max(sum_n)) * 0.4
+    ),
+    fill = "black"
   ) +
   geom_vline(
     data = thresholds,

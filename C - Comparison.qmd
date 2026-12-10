@@ -63,7 +63,7 @@ Compare C1 with C2, C3, and C4:
 #| fig-width: 9
 #| fig-height: 9
 
-max_threshold <- 250
+max_threshold <- 200
 
 C1_extinct <- C1_extinct %>%
   mutate(oob = threshold >= max_threshold)
