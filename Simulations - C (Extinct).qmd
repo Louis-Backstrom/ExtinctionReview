@@ -652,9 +652,14 @@ accuracy_plot <- ggplot() +
     aes(x = test_time, y = fit),
     linewidth = 1
   ) +
-  geom_point(
+  geom_rect(
     data = results_summary,
-    aes(x = test_time, y = isextinct, size = prop)
+    aes(
+      xmin = test_time - 0.5, xmax = test_time + 0.5,
+      ymin = ifelse(isextinct == 0, 0 - prop / 50, 1 - prop / 50),
+      ymax = ifelse(isextinct == 0, 0 + prop / 50, 1 + prop / 50)
+    ),
+    fill = "black", alpha = 0.5
   ) +
   geom_vline(
     data = thresholds,

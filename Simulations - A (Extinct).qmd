@@ -243,7 +243,7 @@ run_model <- function(model, records, surveys, effort, alpha, test_time) {
       do.diagnostics = FALSE
     ),
     "BA26B3" = BA26B3(
-      records = records$cdis, effort = as.data.frame(effort), alpha = alpha,
+      records = records$cdis, effort = as.data.frame(effort / effort), alpha = alpha,
       ci.type = "one-sided", init.time = 1, test.time = test_time,
       scale.effort = FALSE, variable.selection = FALSE,
       priors = list(theta_max = c(1, 10), g = 10, rate = 5, inclusion = NULL),
@@ -251,7 +251,7 @@ run_model <- function(model, records, surveys, effort, alpha, test_time) {
       do.diagnostics = FALSE
     ),
     "BA26B4" = BA26B4(
-      records = records$udis, effort = as.data.frame(effort), alpha = alpha,
+      records = records$udis, effort = as.data.frame(effort / effort), alpha = alpha,
       ci.type = "one-sided", init.time = 1, test.time = test_time,
       scale.effort = FALSE, variable.selection = FALSE,
       priors = list(
@@ -652,9 +652,14 @@ accuracy_plot <- ggplot() +
     aes(x = test_time, y = fit),
     linewidth = 1
   ) +
-  geom_point(
+  geom_rect(
     data = results_summary,
-    aes(x = test_time, y = isextinct, size = prop)
+    aes(
+      xmin = test_time - 0.5, xmax = test_time + 0.5,
+      ymin = ifelse(isextinct == 0, 0 - prop / 50, 1 - prop / 50),
+      ymax = ifelse(isextinct == 0, 0 + prop / 50, 1 + prop / 50)
+    ),
+    fill = "black", alpha = 0.5
   ) +
   geom_vline(
     data = thresholds,
