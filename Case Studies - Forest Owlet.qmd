@@ -662,9 +662,13 @@ main_results_plot <- ggplot() +
   # ) +
   geom_hline(yintercept = alpha, linetype = "dashed") +
   theme_classic() +
-  theme(legend.position = "none") +
+  theme(
+    legend.position = "none",
+    panel.background = element_blank(), plot.background = element_blank()
+  ) +
   labs(x = "Year", y = "P(Extant)")
 
+saveRDS(main_results_plot, "Outputs/Case Studies/Forest Owlet/summary_plot.rds")
 main_results_plot
 ```
 
@@ -675,7 +679,10 @@ main_results_plot
 full_results_plot <- ggplot() +
   geom_line(
     data = p_extant_results,
-    aes(x = test_time, y = p_extant, colour = scenario)
+    aes(
+      x = test_time, y = p_extant,
+      colour = if_else(model %in% c("BA26B1", "BA26B2"), "Null", scenario)
+    )
   ) +
   # geom_col(
   #   data = posterior_results %>%
@@ -684,6 +691,10 @@ full_results_plot <- ggplot() +
   #   fill = "black", alpha = 0.1
   # ) +
   geom_hline(yintercept = alpha, linetype = "dashed") +
+  scale_colour_manual(values = c(
+    "Null" = "black", "India" = "lightcoral",
+    "Early" = "lightblue", "Today" = "lightgreen"
+  )) +
   theme_classic() +
   theme(legend.position = "none") +
   labs(x = "Year", y = "P(Extant)") +

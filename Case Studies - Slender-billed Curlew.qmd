@@ -635,8 +635,10 @@ main_results_plot <- ggplot() +
   ) +
   geom_hline(yintercept = alpha, linetype = "dashed") +
   theme_classic() +
+  theme(panel.background = element_blank(), plot.background = element_blank()) +
   labs(x = "Year", y = "P(Extant)")
 
+saveRDS(main_results_plot, "Outputs/Case Studies/Slender-billed Curlew/summary_plot.rds")
 main_results_plot
 ```
 

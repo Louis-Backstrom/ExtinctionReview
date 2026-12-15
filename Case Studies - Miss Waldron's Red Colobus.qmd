@@ -649,8 +649,10 @@ main_results_plot <- ggplot() +
   geom_hline(yintercept = alpha, linetype = "dashed") +
   scale_alpha_manual(values = c("TRUE" = 1, "FALSE" = 0.1), guide = "none") +
   theme_classic() +
+  theme(panel.background = element_blank(), plot.background = element_blank()) +
   labs(x = "Year", y = "P(Extant)")
 
+saveRDS(main_results_plot, "Outputs/Case Studies/Miss Waldron's Red Colobus/summary_plot.rds")
 main_results_plot
 ```
 

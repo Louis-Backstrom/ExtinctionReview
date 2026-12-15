@@ -1,0 +1,54 @@
+---
+title: "Case Studies | Summary"
+format: 
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+editor: visual
+execute: 
+  warning: false
+lightbox: true  
+---
+
+# Setup
+
+Load libraries:
+
+```{r load-libraries}
+library(tidyverse)
+library(ggpubr)
+library(knitr)
+```
+
+Load in plots from case study outputs:
+
+```{r load-results}
+grebe <- readRDS("Outputs/Case Studies/Alaotra Grebe/summary_plot.rds") +
+  labs(title = "A) Grebe")
+owlet <- readRDS("Outputs/Case Studies/Forest Owlet/summary_plot.rds") +
+  labs(title = "B) Owlet")
+curlew <- readRDS("Outputs/Case Studies/Slender-billed Curlew/summary_plot.rds") +
+  labs(title = "C) Curlew")
+greenbul <- readRDS("Outputs/Case Studies/Prigogine's Greenbul/summary_plot.rds") +
+  labs(title = "D) Greenbul")
+paddlefish <- readRDS("Outputs/Case Studies/Chinese Paddlefish/summary_plot.rds") +
+  labs(title = "E) Paddlefish")
+colobus <- readRDS("Outputs/Case Studies/Miss Waldron's Red Colobus/summary_plot.rds") +
+  labs(title = "F) Colobus")
+```
+
+# Comparison
+
+```{r comparison}
+#| fig-dpi: 600
+#| fig-width: 9
+#| fig-height: 6
+comparison_plot <- ggarrange(
+  grebe, owlet, curlew, greenbul, paddlefish, colobus,
+  ncol = 3, nrow = 2
+)
+
+ggsave("Figure3.svg", comparison_plot, width = 9, height = 6)
+comparison_plot
+```
