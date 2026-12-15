@@ -30,7 +30,7 @@ Load in plots from sensitivity analyses:
 
 ```{r load-results}
 alpha_plot <- readRDS("Outputs/Sensitivity/Alpha/comparison_plot.rds") +
-  labs(title = "A) Desired Type I Error Rate α")
+  labs(title = "A) Desired Error Rate α")
 duration_plot <- readRDS("Outputs/Sensitivity/Duration/comparison_plot.rds") +
   labs(title = "B) Duration of Sightings")
 sighting_rate_plot <- readRDS("Outputs/Sensitivity/Sighting Rate/comparison_plot.rds") +
@@ -38,9 +38,9 @@ sighting_rate_plot <- readRDS("Outputs/Sensitivity/Sighting Rate/comparison_plot
 prior_rate_plot <- readRDS("Outputs/Sensitivity/Prior Rate/comparison_plot.rds") +
   labs(title = expression("D) Sighting Rate Prior " * italic(d)))
 prior_lag_plot <- readRDS("Outputs/Sensitivity/Prior Lag/comparison_plot.rds") +
-  labs(title = expression("E) Extinction Hazard Hyperprior " * italic(g)))
+  labs(title = expression("E) Extinction Hyperprior " * italic(g)))
 prior_asymptote_plot <- readRDS("Outputs/Sensitivity/Prior Asymptote/comparison_plot.rds") +
-  labs(title = expression("F) Extinction Hazard Hyperprior " * italic(b)))
+  labs(title = expression("F) Extinction Hyperprior " * italic(b)))
 ```
 
 # Comparison
@@ -48,12 +48,12 @@ prior_asymptote_plot <- readRDS("Outputs/Sensitivity/Prior Asymptote/comparison_
 ```{r comparison}
 #| fig-dpi: 600
 #| fig-width: 9
-#| fig-height: 11
-all_plot <- ggarrange(alpha_plot, duration_plot,
-  sighting_rate_plot, prior_rate_plot,
-  prior_lag_plot, prior_asymptote_plot,
-  ncol = 2, nrow = 3
+#| fig-height: 6
+comparison_plot <- ggarrange(
+  alpha_plot, duration_plot, sighting_rate_plot,
+  prior_rate_plot, prior_lag_plot, prior_asymptote_plot,
+  ncol = 3, nrow = 2
 )
-ggsave("Figure2.svg", all_plot, width = 9, height = 11)
-all_plot
+ggsave("Figure2.svg", comparison_plot, width = 9, height = 6)
+comparison_plot
 ```

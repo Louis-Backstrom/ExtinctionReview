@@ -172,7 +172,7 @@ lost_time <- records_raw %>%
   max()
 
 test_times <- lost_time:last_time
-scenarios <- c("India", "Early", "Today")
+scenarios <- c("India", "Early")
 grid <- expand.grid(scenario = scenarios, test_time = test_times)
 
 records_full <- convert_dodo(records_raw,
@@ -183,18 +183,9 @@ records_full <- convert_dodo(records_raw,
 )
 ```
 
-Create or read in effort proxy:
+Create or read in effort proxies:
 
 ```{r effort, message=FALSE, warning=FALSE}
-today_wkt <- paste0(
-  "POLYGON ((",
-  "74 18, 75 18, 75 19, 75 20, 76 20, 77 20, 78 20, 79 20, 79 21, 79 22, ",
-  "79 23, 78 23, 78 24, 77 24, 76 24, 75 24, 75 23, 74 23, 74 24, 74 25, ",
-  "74 26, 73 26, 72 26, 71 26, 71 25, 71 24, 71 23, 72 23, 73 23, 73 22, ",
-  "72 22, 72 21, 72 20, 72 19, 72 18, 73 18, 74 18",
-  "))"
-)
-
 early_wkt <- paste0(
   "MULTIPOLYGON (",
   "((75 20, 76 20, 76 21, 76 22, 76 23, 75 23, 74 23, 73 23, 73 22, 73 21, ",
@@ -206,7 +197,6 @@ early_wkt <- paste0(
 
 countries <- "IN"
 geometries <- list(
-  "Today" = st_as_sfc(today_wkt, crs = 4326),
   "Early" = st_as_sfc(early_wkt, crs = 4326),
   "India" = NULL
 )
@@ -379,15 +369,15 @@ if (!file.exists("Outputs/Case Studies/Forest Owlet/effort_full.rds") | overwrit
 
 ```{r effort-plot}
 #| fig-dpi: 600
-#| fig-width: 8
-#| fig-height: 6
+#| fig-width: 9
+#| fig-height: 4
 effort_plot_data <- effort_full %>%
   mutate(year = init_time:curr_time) %>%
   pivot_longer(cols = -year, names_to = "variable", values_to = "value") %>%
   mutate(variable = factor(
     variable,
     levels = unlist(lapply(
-      c("India", "Today", "Early"),
+      c("India", "Early"),
       \(x) as.vector(outer(
         c("Birds", "Owls"), c("Anything", "Specimen"),
         \(a, b) paste(b, a, x, sep = "_")
@@ -400,9 +390,11 @@ effort_plot <- ggplot(effort_plot_data) +
   expand_limits(y = 0) +
   theme_classic() +
   labs(x = "Year", y = "Effort") +
-  facet_wrap(~variable, ncol = 4, scales = "free_y") +
+  facet_wrap(~variable, ncol = 4, scales = "free_y",
+             labeller = labeller(variable = ~ str_replace_all(.x, "_", " | "))) +
   theme(strip.background = element_blank())
 
+ggsave("FigureS14.svg", effort_plot, width = 9, height = 4)
 effort_plot
 ```
 
@@ -654,13 +646,14 @@ main_results_plot <- ggplot() +
     data = p_extant_results %>% filter(model == display_model),
     aes(x = test_time, y = p_extant, colour = scenario)
   ) +
-  # geom_col(
-  #   data = posterior_results %>%
-  #     filter(model == display_model),
-  #   aes(x = tau_E, y = prop),
-  #   fill = "black", alpha = 0.1
-  # ) +
+  geom_col(
+    data = posterior_results %>% filter(model == display_model),
+    aes(x = tau_E, y = prop, group = scenario, fill = scenario),
+    alpha = 0.1, position = "identity"
+  ) +
   geom_hline(yintercept = alpha, linetype = "dashed") +
+  scale_colour_manual(values = c("India" = "darkred", "Early" = "darkblue")) +
+  scale_fill_manual(values = c("India" = "darkred", "Early" = "darkblue")) +
   theme_classic() +
   theme(
     legend.position = "none",
@@ -674,7 +667,7 @@ main_results_plot
 
 ```{r summary-plot-full}
 #| fig-dpi: 600
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 2
 full_results_plot <- ggplot() +
   geom_line(
@@ -684,26 +677,31 @@ full_results_plot <- ggplot() +
       colour = if_else(model %in% c("BA26B1", "BA26B2"), "Null", scenario)
     )
   ) +
-  # geom_col(
-  #   data = posterior_results %>%
-  #     filter(scenario == display_scenario),
-  #   aes(x = tau_E, y = prop),
-  #   fill = "black", alpha = 0.1
-  # ) +
+  geom_col(
+    data = posterior_results,
+    aes(x = tau_E, y = prop, group = scenario, 
+        fill = if_else(model %in% c("BA26B1", "BA26B2"), "Null", scenario)),
+    alpha = 0.1, position = "identity"
+  ) +
   geom_hline(yintercept = alpha, linetype = "dashed") +
   scale_colour_manual(values = c(
-    "Null" = "black", "India" = "lightcoral",
-    "Early" = "lightblue", "Today" = "lightgreen"
+    "Null" = "black", "India" = "darkred", "Early" = "darkblue"
+  )) +
+  scale_fill_manual(values = c(
+    "Null" = "black", "India" = "darkred", "Early" = "darkblue"
   )) +
   theme_classic() +
-  theme(legend.position = "none") +
   labs(x = "Year", y = "P(Extant)") +
   facet_wrap(~model, ncol = 4) +
   theme(
-    strip.background = element_blank(),
+    legend.position = "none", strip.background = element_blank(),
     strip.text = element_text(family = "mono", face = "bold")
   )
 
+ggsave("FigureS15.svg", full_results_plot, width = 9, height = 2, 
+       device = function(...) {
+         svglite::svglite(..., system_fonts = list(mono = "Courier New"))
+       })
 full_results_plot
 ```
 
@@ -740,25 +738,6 @@ all_results %>%
   filter(
     model == display_model,
     scenario == "Early",
-    test_time == .env$last_time
-  ) %>%
-  pull(output) %>%
-  extract2(1) %>%
-  use_series(posterior_summary)
-
-all_results %>%
-  filter(
-    model == display_model,
-    scenario == "Today",
-    test_time == .env$last_time
-  ) %>%
-  pull(output) %>%
-  extract2(1)
-
-all_results %>%
-  filter(
-    model == display_model,
-    scenario == "Today",
     test_time == .env$last_time
   ) %>%
   pull(output) %>%

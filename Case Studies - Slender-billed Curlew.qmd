@@ -376,7 +376,7 @@ if (!file.exists("Outputs/Case Studies/Slender-billed Curlew/effort_full.rds") |
 
 ```{r effort-plot}
 #| fig-dpi: 600
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 2
 effort_plot_data <- effort_full %>%
   mutate(year = init_time:curr_time) %>%
@@ -387,9 +387,11 @@ effort_plot <- ggplot(effort_plot_data) +
   expand_limits(y = 0) +
   theme_classic() +
   labs(x = "Year", y = "Effort") +
-  facet_wrap(~variable, ncol = 4, scales = "free_y") +
+  facet_wrap(~variable, ncol = 4, scales = "free_y",
+             labeller = labeller(variable = ~ str_replace_all(.x, "_", " | "))) +
   theme(strip.background = element_blank())
 
+ggsave("FigureS16.svg", effort_plot, width = 9, height = 2)
 effort_plot
 ```
 
@@ -644,11 +646,18 @@ main_results_plot
 
 ```{r summary-plot-full}
 #| fig-dpi: 600
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 2
 full_results_plot <- ggplot() +
   geom_line(data = p_extant_results, aes(x = test_time, y = p_extant)) +
-  geom_col(data = posterior_results, aes(x = tau_E, y = prop), fill = "black", alpha = 0.1) +
+  geom_line(
+    data = p_extant_results, 
+    aes(x = test_time, y = p_extant)
+  ) +
+  geom_col(
+    data = posterior_results, 
+    aes(x = tau_E, y = prop), fill = "black", alpha = 0.1
+  ) +
   geom_hline(yintercept = alpha, linetype = "dashed") +
   theme_classic() +
   labs(x = "Year", y = "P(Extant)") +
@@ -658,6 +667,10 @@ full_results_plot <- ggplot() +
     strip.text = element_text(family = "mono", face = "bold")
   )
 
+ggsave("FigureS17.svg", full_results_plot, width = 9, height = 2, 
+       device = function(...) {
+         svglite::svglite(..., system_fonts = list(mono = "Courier New"))
+       })
 full_results_plot
 ```
 
