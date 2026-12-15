@@ -1,0 +1,704 @@
+---
+title: "Case Study | Miss Waldron's Red Colobus"
+format: 
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+editor: visual
+execute: 
+  warning: false
+lightbox: true  
+---
+
+# Setup
+
+Install `dodo` (if needed):
+
+```{r install-dodo, output=FALSE}
+renv::install("Louis-Backstrom/dodo@development")
+```
+
+```{r dodo-version}
+cat("Using dodo version", as.character(packageVersion("dodo")))
+```
+
+Load libraries:
+
+```{r load-libraries}
+library(dodo)
+library(tidyverse)
+library(readxl)
+library(countrycode)
+library(rgbif)
+library(sf)
+library(duckplyr)
+library(future)
+library(furrr)
+library(ggh4x)
+library(slider)
+library(magrittr)
+```
+
+Get models:
+
+```{r get-models}
+models <- c("BA26B1", "BA26B2", "BA26B3", "BA26B4")
+```
+
+Set up parallel processing:
+
+```{r setup-parallel}
+plan(multisession, workers = floor(availableCores() * 0.75))
+# plan(sequential)
+```
+
+Set key parameters:
+
+```{r overwrite}
+overwrite <- FALSE
+```
+
+```{r parameters}
+alpha <- 0.05
+
+init_time <- 1911 # Year before first records
+curr_time <- 2026 # Current year
+
+certainty_threshold <- 0.9
+```
+
+Set up functions for models:
+
+```{r model-functions}
+run_model <- function(model, records, effort, alpha, test_time) {
+  out <- switch(model,
+    "BA26B1" = BA26B1(
+      records = records$cdis, alpha = alpha, ci.type = "one-sided",
+      init.time = init_time, test.time = test_time,
+      priors = list(theta_max = c(1, 10), g = 10, lambda = c(1, 5)),
+      n.chains = 4, n.iter = 11e4, n.burnin = 1e4, n.thin = 10,
+      do.diagnostics = FALSE
+    ),
+    "BA26B2" = BA26B2(
+      records = records$udis, alpha = alpha, ci.type = "one-sided",
+      init.time = init_time, test.time = test_time,
+      priors = list(
+        theta_max = c(1, 10), g = 10,
+        lambda_v = c(1, 5), lambda_i = c(1, 5)
+      ),
+      n.chains = 4, n.iter = 11e4, n.burnin = 1e4, n.thin = 10,
+      do.diagnostics = FALSE
+    ),
+    "BA26B3" = BA26B3(
+      records = records$cdis, effort = as.data.frame(effort),
+      alpha = alpha, ci.type = "one-sided",
+      init.time = init_time, test.time = test_time,
+      scale.effort = TRUE, variable.selection = TRUE,
+      priors = list(theta_max = c(1, 10), g = 10, rate = 5, inclusion = NULL),
+      n.chains = 4, n.iter = 11e4, n.burnin = 1e4, n.thin = 10,
+      do.diagnostics = FALSE
+    ),
+    "BA26B4" = BA26B4(
+      records = records$udis, effort = as.data.frame(effort),
+      alpha = alpha, ci.type = "one-sided",
+      init.time = init_time, test.time = test_time,
+      scale.effort = TRUE, variable.selection = TRUE,
+      priors = list(
+        theta_max = c(1, 10), g = 10, rate_v = 5, rate_i = 5,
+        inclusion_v = NULL, inclusion_i = NULL
+      ),
+      n.chains = 4, n.iter = 11e4, n.burnin = 1e4, n.thin = 10,
+      do.diagnostics = FALSE
+    ),
+  )
+
+  if (is.null(out)) {
+    stop("Unknown model name: ", model)
+  }
+
+  return(out)
+}
+
+test_model <- function(model, output, alpha, test_time) {
+  out <- switch(model,
+    "BA26B1" = output$p.extant < alpha,
+    "BA26B2" = output$p.extant < alpha,
+    "BA26B3" = output$p.extant < alpha,
+    "BA26B4" = output$p.extant < alpha,
+  )
+
+  if (is.null(out)) {
+    stop("Unknown model name: ", model)
+  }
+
+  return(out)
+}
+```
+
+Set up output directory:
+
+```{r directory}
+dir.create(file.path("Outputs", "Case Studies", "Miss Waldron's Red Colobus"),
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+```
+
+# Data
+
+Read in and process records datasheet from IUCN and others:
+
+```{r records}
+records_raw <- read_xlsx("Data/Miss Waldron's Red Colobus.xlsx",
+  sheet = 1, range = "A1:D17"
+) %>%
+  select(
+    year = "Year",
+    p_ci_min = "P(CI) Lower",
+    p_ci = "P(CI) Est",
+    p_ci_max = "P(CI) Upper"
+  ) %>%
+  filter(year >= init_time, year <= curr_time) %>%
+  as.data.frame()
+
+lost_time <- records_raw %>%
+  filter(
+    p_ci >= certainty_threshold, # Confirmed records
+  ) %>%
+  pull(year) %>%
+  max()
+
+test_times <- lost_time:curr_time
+grid <- expand.grid(test_time = test_times)
+
+records_full <- convert_dodo(records_raw,
+  init.time = init_time, test.time = curr_time,
+  threshold = certainty_threshold, unique = FALSE,
+  aggregate = "max", time = "year", certainty = "p_ci",
+  certainty_lower = "p_ci_min", certainty_upper = "p_ci_max"
+)
+```
+
+Create variations of the records dataset for each of the uncertainty options:
+
+```{r records-extra}
+target_rows <- which(records_raw$year %in% c(2000, 2002, 2002, 2006))
+
+scenario_table <- expand.grid(
+  rec2000 = c(FALSE, TRUE),
+  rec2002a = c(FALSE, TRUE),
+  rec2002b = c(FALSE, TRUE),
+  rec2006 = c(FALSE, TRUE)
+)
+
+records_raw_list <- pmap(
+  scenario_table,
+  function(rec2000, rec2002a, rec2002b, rec2006) {
+    flags <- c(rec2000, rec2002a, rec2002b, rec2006)
+
+    records_mod <- records_raw
+    records_mod$p_ci[target_rows] <- ifelse(flags, 0.95, 0.05)
+    records_mod$p_ci_min[target_rows] <- ifelse(flags, 0.90, 0.01)
+    records_mod$p_ci_max[target_rows] <- ifelse(flags, 0.99, 0.1)
+    records_mod
+  }
+)
+
+names(records_raw_list) <- apply(
+  scenario_table, 1,
+  function(x) paste(ifelse(x, "C", "U"), collapse = "")
+)
+
+scenarios <- names(records_raw_list)
+grid <- expand.grid(scenario = scenarios, test_time = test_times)
+```
+
+Create or read in effort proxy:
+
+```{r effort, message=FALSE, warning=FALSE}
+countries <- c("GH", "CI")
+geometries <- NULL
+taxon_keys <- list("Mammals" = "6224G", "Primates" = "3W7")
+taxon_names <- list("Mammals" = "Mammalia", "Primates" = "Primates")
+record_bases <- list("Specimen" = "PRESERVED_SPECIMEN", "Anything" = NULL)
+
+if (!file.exists("Outputs/Case Studies/Miss Waldron's Red Colobus/effort_full.rds") | overwrite) {
+  if (!is.null(geometries)) {
+    geometries <- lapply(geometries, \(x) {
+      if (is.null(x)) {
+        return(NULL)
+      }
+      st_transform(st_as_sf(x), 4326) %>%
+        st_union()
+    })
+  }
+
+  predicates <- list(
+    pred("taxonKey", taxon_keys[[1]]),
+    pred_in("country", countries),
+    pred_gte("year", init_time),
+    pred_lte("year", curr_time)
+  )
+
+  if (!is.null(geometries) && all(lengths(geometries) > 0)) {
+    bbox <- st_bbox(st_union(do.call(c, geometries)))
+    bbox_sf <- st_as_sfc(bbox)
+
+    predicates <- append(predicates, list(pred_within(st_as_text(bbox_sf))))
+  }
+
+  download <- occ_download(pred_and(.list = predicates), format = "SIMPLE_CSV")
+  download_meta <- occ_download_wait(download)
+  saveRDS(download_meta, "Outputs/Case Studies/Miss Waldron's Red Colobus/effort_meta.rds")
+
+  dir.create("GBIF Data", showWarnings = FALSE)
+
+  downloaded <- occ_download_get(download, path = "GBIF Data")
+
+  csv_path <- file.path(
+    "GBIF Data",
+    sub("\\.zip$", ".csv", basename(downloaded))
+  )
+
+  if (!file.exists(csv_path)) {
+    unzip(downloaded, exdir = "GBIF Data")
+  }
+
+  records <- read_csv_duckdb(csv_path, prudence = "stingy")
+
+  higher_ranks <- c("kingdom", "phylum", "class", "order", "family", "genus")
+
+  records <- records %>%
+    filter(
+      !is.na(speciesKey),
+      taxonRank %in% c(
+        "SPECIES", "SUBSPECIES", "VARIETY", "FORM", "SUBVARIETY", "SUBFORM"
+      )
+    ) %>%
+    select(
+      year, basisOfRecord, all_of(higher_ranks), speciesKey,
+      any_of(if (!is.null(geometries)) {
+        c("decimalLongitude", "decimalLatitude")
+      } else {
+        character()
+      })
+    ) %>%
+    distinct() %>%
+    collect()
+
+  effort_raw <- records %>%
+    pivot_longer(
+      cols = all_of(higher_ranks), names_to = "rank",
+      values_to = "taxon_name_raw"
+    ) %>%
+    filter(taxon_name_raw %in% unlist(taxon_names)) %>%
+    mutate(
+      taxon_name = rep(names(taxon_names), lengths(taxon_names))[
+        match(taxon_name_raw, unlist(taxon_names))
+      ]
+    )
+
+  effort_raw <- bind_rows(
+    effort_raw %>%
+      mutate(record_basis = "Anything"),
+    effort_raw %>%
+      filter(basisOfRecord == record_bases$Specimen) %>%
+      mutate(record_basis = "Specimen")
+  )
+
+  if (!is.null(geometries)) {
+    effort_raw <- effort_raw %>%
+      mutate(record_id = row_number())
+
+    points <- effort_raw %>%
+      filter(!is.na(decimalLongitude), !is.na(decimalLatitude)) %>%
+      st_as_sf(
+        coords = c("decimalLongitude", "decimalLatitude"),
+        crs = 4326, remove = FALSE
+      )
+
+    geometry_matches <- imap_dfr(
+      geometries,
+      \(geometry, geometry_name) {
+        if (is.null(geometry)) {
+          return(tibble(
+            record_id = effort_raw$record_id,
+            geometry = geometry_name
+          ))
+        }
+
+        matches <- st_intersects(points, geometry)
+
+        tibble(
+          record_id = points$record_id[lengths(matches) > 0],
+          geometry = geometry_name
+        )
+      }
+    )
+
+    effort_raw <- effort_raw %>%
+      inner_join(geometry_matches, by = "record_id")
+  }
+
+  group_vars <- c("year", "record_basis", "taxon_name")
+
+  if (!is.null(geometries)) {
+    group_vars <- c(group_vars, "geometry")
+  }
+
+  effort_full <- effort_raw %>%
+    distinct(across(all_of(group_vars)), speciesKey) %>%
+    group_by(across(all_of(group_vars))) %>%
+    summarise(n_species = n(), .groups = "drop") %>%
+    pivot_wider(
+      names_from = all_of(setdiff(group_vars, "year")),
+      values_from = n_species
+    ) %>%
+    right_join(tibble(year = init_time:curr_time), by = "year") %>%
+    arrange(year) %>%
+    mutate(across(-year, ~ replace_na(.x, 0)))
+
+  weights <- dnorm(-10:10, sd = 2)
+
+  effort_full <- effort_full %>%
+    mutate(across(
+      -year,
+      \(x) slide_dbl(
+        x,
+        ~ {
+          n <- length(.x)
+          w <- weights[((length(weights) - n) %/% 2 + 1):
+          ((length(weights) - n) %/% 2 + n)]
+          weighted.mean(.x, w)
+        },
+        .before = 10, .after = 10
+      )
+    ))
+
+  effort_full <- effort_full %>%
+    select(-year) %>%
+    as.data.frame()
+} else {
+  effort_full <- readRDS(
+    "Outputs/Case Studies/Miss Waldron's Red Colobus/effort_full.rds"
+  )
+}
+```
+
+```{r effort-plot}
+#| fig-dpi: 600
+#| fig-width: 8
+#| fig-height: 2
+effort_plot_data <- effort_full %>%
+  mutate(year = init_time:curr_time) %>%
+  pivot_longer(cols = -year, names_to = "variable", values_to = "value")
+
+effort_plot <- ggplot(effort_plot_data) +
+  geom_line(aes(x = year, y = value)) +
+  expand_limits(y = 0) +
+  theme_classic() +
+  labs(x = "Year", y = "Effort") +
+  facet_wrap(~variable, ncol = 4, scales = "free_y") +
+  theme(strip.background = element_blank())
+
+effort_plot
+```
+
+Save full processed datasets:
+
+```{r save-data}
+saveRDS(records_full, "Outputs/Case Studies/Miss Waldron's Red Colobus/records_full.rds")
+saveRDS(effort_full, "Outputs/Case Studies/Miss Waldron's Red Colobus/effort_full.rds")
+```
+
+# Run
+
+```{r set-seed}
+set.seed(1234)
+```
+
+Run models:
+
+```{r run-models}
+if (file.exists("Outputs/Case Studies/Miss Waldron's Red Colobus/model_times.rds")) {
+  model_times <- readRDS("Outputs/Case Studies/Miss Waldron's Red Colobus/model_times.rds")
+} else {
+  model_times <- tibble(
+    model = character(), run_time = numeric(),
+    end_time = POSIXct()
+  )
+}
+
+for (model in models) {
+  model_start <- Sys.time()
+  model_ran <- FALSE
+
+  model_file <- file.path(
+    "Outputs", "Case Studies", "Miss Waldron's Red Colobus", paste0(model, ".rds")
+  )
+
+  valid_file <- FALSE
+  if (file.exists(model_file)) {
+    check <- readRDS(model_file)
+    if (!is.null(check$results) && nrow(check$results) == nrow(grid)) {
+      valid_file <- TRUE
+    }
+    rm(check)
+  }
+
+  if (!valid_file || overwrite == TRUE) {
+    model_ran <- TRUE
+
+    results <- future_map(seq_len(nrow(grid)), function(idx) {
+      scenario <- grid$scenario[idx]
+      test_time <- grid$test_time[idx]
+
+      records <- convert_dodo(records_raw_list[[scenario]],
+        init.time = init_time,
+        test.time = test_time, threshold = certainty_threshold, unique = FALSE,
+        aggregate = "max", time = "year", certainty = "p_ci",
+        certainty_lower = "p_ci_min", certainty_upper = "p_ci_max"
+      )
+
+      if (is.data.frame(effort_full)) {
+        effort <- effort_full[1:(test_time - init_time + 1), , drop = FALSE]
+      } else if (is.vector(effort_full)) {
+        effort <- effort_full[1:(test_time - init_time + 1)]
+      } else {
+        stop("invalid effort format")
+      }
+
+      iteration_start <- Sys.time()
+
+      warning_msg <- character()
+      error_msg <- NA_character_
+
+      output <- tryCatch(
+        withCallingHandlers(
+          run_model(
+            model = model, records = records,
+            effort = effort, alpha = alpha, test_time = test_time
+          ),
+          warning = function(w) {
+            if (!startsWith(
+              conditionMessage(w),
+              "Posterior inclusion probability"
+            )) {
+              warning_msg <<- c(warning_msg, conditionMessage(w))
+            }
+            invokeRestart("muffleWarning")
+          }
+        ),
+        error = function(e) {
+          error_msg <<- conditionMessage(e)
+          NULL
+        }
+      )
+
+      if (!is.null(output)) {
+        output$tau_E_posterior <- output$samples %>%
+          as.matrix() %>%
+          as_tibble() %>%
+          count(tau_E, name = "n") %>%
+          mutate(prop = n / sum(n))
+
+        output$posterior_summary <- summary(output)
+        output$samples <- NULL
+      }
+
+      i_time <- difftime(Sys.time(), iteration_start, units = "secs") %>%
+        as.numeric()
+
+      result <- if (is.null(output)) {
+        tibble(
+          model = model, scenario = scenario, test_time = test_time,
+          last_time = max(records$ccon), isextinct = NA, output = NA,
+          warning = length(warning_msg) > 0, error = TRUE,
+          warning_msg = if (length(warning_msg) > 0) {
+            paste(unique(warning_msg), collapse = " | ")
+          } else {
+            NA_character_
+          },
+          error_msg = if (length(error_msg) > 0) {
+            paste(unique(error_msg), collapse = " | ")
+          } else {
+            NA_character_
+          }, run_time = i_time, end_time = Sys.time()
+        )
+      } else {
+        tibble(
+          model = model, scenario = scenario, test_time = test_time,
+          last_time = max(records$ccon), isextinct = test_model(
+            model, output, alpha, test_time
+          ), output = list(output),
+          warning = length(warning_msg) > 0, error = FALSE,
+          warning_msg = if (length(warning_msg) > 0) {
+            paste(unique(warning_msg), collapse = " | ")
+          } else {
+            NA_character_
+          },
+          error_msg = NA_character_, run_time = i_time, end_time = Sys.time()
+        )
+      }
+
+      rm(output)
+      gc()
+
+      return(result)
+    }, .options = furrr_options(seed = TRUE))
+
+    all_results <- bind_rows(results)
+
+    saveRDS(list(model = model, results = all_results), model_file)
+  }
+
+  if (model_ran == TRUE) {
+    m_time <- as.numeric(difftime(Sys.time(), model_start, units = "secs"))
+
+    model_times <- model_times %>%
+      filter(model != !!model) %>%
+      bind_rows(tibble(model = model, run_time = m_time, end_time = Sys.time()))
+  }
+
+  gc()
+}
+
+saveRDS(model_times, "Outputs/Case Studies/Miss Waldron's Red Colobus/model_times.rds")
+```
+
+# Finish
+
+Results:
+
+```{r results}
+model_files <- file.path(
+  "Outputs/Case Studies/Miss Waldron's Red Colobus",
+  paste0(models, ".rds")
+)
+
+all_results <- map_dfr(model_files, function(model_file) {
+  results_file <- readRDS(model_file)
+
+  if (!is.null(results_file$results)) {
+    results_file$results
+  } else {
+    warning("No results in ", basename(model_file))
+    NULL
+  }
+})
+
+model_times <- readRDS("Outputs/Case Studies/Miss Waldron's Red Colobus/model_times.rds")
+total_time <- sum(model_times$run_time) / 60
+cat(sprintf("Total model execution time: %.2f minutes\n", total_time))
+```
+
+# Runtime
+
+```{r runtime}
+#| fig-dpi: 300
+#| fig-width: 8
+#| fig-height: 4
+ggplot(model_times) +
+  geom_col(
+    aes(x = factor(model, levels = models), y = run_time / 60)
+  ) +
+  labs(x = "Model", y = "Total Runtime (min)") +
+  theme_bw() +
+  theme(axis.text.x = element_text(
+    angle = 90, vjust = 0.5, hjust = 1, family = "mono", face = "bold"
+  ))
+```
+
+# Summary
+
+```{r summary}
+display_model <- "BA26B4"
+
+p_extant_results <- all_results %>%
+  mutate(p_extant = sapply(.$output, `[[`, "p.extant")) %>%
+  select(-output)
+
+posterior_results <- all_results %>%
+  filter(test_time == max(test_time)) %>%
+  group_by(model, scenario) %>%
+  summarise(
+    posterior = list(
+      output %>%
+        extract2(1) %>%
+        use_series(tau_E_posterior)
+    ),
+    .groups = "drop"
+  ) %>%
+  unnest(posterior)
+```
+
+```{r summary-plot-main}
+#| fig-dpi: 600
+#| fig-width: 8
+#| fig-height: 8
+main_results_plot <- ggplot() +
+  geom_line(
+    data = p_extant_results %>% filter(model == display_model),
+    aes(x = test_time, y = p_extant, group = scenario, alpha = scenario == "UUUU")
+  ) +
+  geom_col(
+    data = posterior_results %>% filter(model == display_model, scenario == "UUUU"),
+    aes(x = tau_E, y = prop), fill = "black", alpha = 0.1
+  ) +
+  geom_hline(yintercept = alpha, linetype = "dashed") +
+  scale_alpha_manual(values = c("TRUE" = 1, "FALSE" = 0.1), guide = "none") +
+  theme_classic() +
+  labs(x = "Year", y = "P(Extant)")
+
+main_results_plot
+```
+
+```{r summary-plot-full}
+#| fig-dpi: 600
+#| fig-width: 8
+#| fig-height: 2
+full_results_plot <- ggplot() +
+  geom_line(data = p_extant_results, aes(x = test_time, y = p_extant, group = scenario, alpha = scenario == "UUUU")) +
+  geom_col(data = posterior_results %>% filter(scenario == "UUUU"), aes(x = tau_E, y = prop), fill = "black", alpha = 0.1) +
+  geom_hline(yintercept = alpha, linetype = "dashed") +
+  scale_alpha_manual(values = c("TRUE" = 1, "FALSE" = 0.1), guide = "none") +
+  theme_classic() +
+  labs(x = "Year", y = "P(Extant)") +
+  facet_wrap(~model, ncol = 4) +
+  theme(
+    strip.background = element_blank(),
+    strip.text = element_text(family = "mono", face = "bold")
+  )
+
+full_results_plot
+```
+
+```{r summary-models}
+all_results %>%
+  filter(model == display_model, test_time == max(test_time)) %>%
+  pull(output) %>%
+  extract2(1)
+
+all_results %>%
+  filter(model == display_model, test_time == max(test_time)) %>%
+  pull(output) %>%
+  extract2(1) %>%
+  use_series(posterior_summary)
+```
+
+# Errors, Warnings, etc.
+
+```{r issues}
+all_results %>%
+  filter(is.na(warning_msg) == FALSE) %>%
+  group_by(model, warning_msg) %>%
+  tally() %>%
+  print(n = Inf)
+
+all_results %>%
+  filter(is.na(error_msg) == FALSE) %>%
+  group_by(model, error_msg) %>%
+  tally() %>%
+  print(n = Inf)
+```

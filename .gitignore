@@ -8,10 +8,14 @@
 **/*.quarto_ipynb
 
 /Paper
+/GBIF Data/
 /Data/*
 !/Data/Alaotra Grebe.xlsx
 !/Data/Forest Owlet.xlsx
 !/Data/Slender-billed Curlew.xlsx
+!Data/Prigogine's Greenbul.xlsx
+!Data/Prigogine's Greenbul.gpkg
+!/Data/Miss Waldron's Red Colobus.xlsx
 /Trash
 
 Render Functions.R

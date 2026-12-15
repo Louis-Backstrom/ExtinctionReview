@@ -1,5 +1,5 @@
 ---
-title: "Example | Prigogine's Greenbul"
+title: "Case Study | Alaotra Grebe"
 format: 
   html:
     toc: true
@@ -31,11 +31,13 @@ library(tidyverse)
 library(readxl)
 library(countrycode)
 library(rgbif)
+library(sf)
+library(duckplyr)
 library(future)
 library(furrr)
 library(ggh4x)
 library(slider)
-library(sf)
+library(magrittr)
 ```
 
 Get models:
@@ -60,10 +62,10 @@ overwrite <- FALSE
 ```{r parameters}
 alpha <- 0.05
 
-init_time <- 1861 # First year with GBIF bird data in range
+init_time <- 1928 # Year before first records
 curr_time <- 2026 # Current year
 
-certainty_threshold <- 0.9
+certainty_threshold <- 0.7 # NB: non-standard!
 ```
 
 Set up functions for models:
@@ -137,7 +139,7 @@ test_model <- function(model, output, alpha, test_time) {
 Set up output directory:
 
 ```{r directory}
-dir.create(file.path("Outputs", "Prigogine's Greenbul"),
+dir.create(file.path("Outputs", "Case Studies", "Alaotra Grebe"),
   recursive = TRUE,
   showWarnings = FALSE
 )
@@ -145,11 +147,11 @@ dir.create(file.path("Outputs", "Prigogine's Greenbul"),
 
 # Data
 
-Read in and process records datasheet:
+Read in and process records datasheet from Thompson et al.:
 
 ```{r records}
-records_raw <- read_xlsx("Data/Prigogine's Greenbul.xlsx",
-  sheet = 1, range = "A1:D16"
+records_raw <- read_xlsx("Data/Alaotra Grebe.xlsx",
+  sheet = 1, range = "A1:E12"
 ) %>%
   select(
     year = "Year",
@@ -157,10 +159,7 @@ records_raw <- read_xlsx("Data/Prigogine's Greenbul.xlsx",
     p_ci = "P(CI) Est",
     p_ci_max = "P(CI) Upper"
   ) %>%
-  filter(
-    year >= init_time,
-    year <= curr_time
-  ) %>%
+  filter(year >= init_time, year <= curr_time) %>%
   as.data.frame()
 
 lost_time <- records_raw %>%
@@ -184,37 +183,153 @@ records_full <- convert_dodo(records_raw,
 Create or read in effort proxy:
 
 ```{r effort, message=FALSE, warning=FALSE}
-if (!file.exists("Outputs/Prigogine's Greenbul/effort_full.rds") | overwrite) {
-  effort_raw <- read_tsv("Data/Prigogine's Greenbul.csv")
+countries <- "MG"
+geometries <- NULL
+taxon_keys <- list("Birds" = "V2", "Grebes" = "3V6")
+taxon_names <- list("Birds" = "Aves", "Grebes" = "Podicipedidae")
+record_bases <- list("Specimen" = "PRESERVED_SPECIMEN", "Anything" = NULL)
 
-  range_sf <- read_sf("Data/Prigogine's Greenbul.gpkg")
+if (!file.exists("Outputs/Case Studies/Alaotra Grebe/effort_full.rds") | overwrite) {
+  if (!is.null(geometries)) {
+    geometries <- lapply(geometries, \(x) {
+      if (is.null(x)) {
+        return(NULL)
+      }
+      st_transform(st_as_sf(x), 4326) %>%
+        st_union()
+    })
+  }
+
+  predicates <- list(
+    pred("taxonKey", taxon_keys[[1]]),
+    pred_in("country", countries),
+    pred_gte("year", init_time),
+    pred_lte("year", curr_time)
+  )
+
+  if (!is.null(geometries) && all(lengths(geometries) > 0)) {
+    bbox <- st_bbox(st_union(do.call(c, geometries)))
+    bbox_sf <- st_as_sfc(bbox)
+
+    predicates <- append(predicates, list(pred_within(st_as_text(bbox_sf))))
+  }
+
+  download <- occ_download(pred_and(.list = predicates), format = "SIMPLE_CSV")
+  download_meta <- occ_download_wait(download)
+  saveRDS(download_meta, "Outputs/Case Studies/Alaotra Grebe/effort_meta.rds")
+
+  dir.create("GBIF Data", showWarnings = FALSE)
+
+  downloaded <- occ_download_get(download, path = "GBIF Data")
+
+  csv_path <- file.path(
+    "GBIF Data",
+    sub("\\.zip$", ".csv", basename(downloaded))
+  )
+
+  if (!file.exists(csv_path)) {
+    unzip(downloaded, exdir = "GBIF Data")
+  }
+
+  records <- read_csv_duckdb(csv_path, prudence = "stingy")
+
+  higher_ranks <- c("kingdom", "phylum", "class", "order", "family", "genus")
+
+  records <- records %>%
+    filter(
+      !is.na(speciesKey),
+      taxonRank %in% c(
+        "SPECIES", "SUBSPECIES", "VARIETY", "FORM", "SUBVARIETY", "SUBFORM"
+      )
+    ) %>%
+    select(
+      year, basisOfRecord, all_of(higher_ranks), speciesKey,
+      any_of(if (!is.null(geometries)) {
+        c("decimalLongitude", "decimalLatitude")
+      } else {
+        character()
+      })
+    ) %>%
+    distinct() %>%
+    collect()
+
+  effort_raw <- records %>%
+    pivot_longer(
+      cols = all_of(higher_ranks), names_to = "rank",
+      values_to = "taxon_name_raw"
+    ) %>%
+    filter(taxon_name_raw %in% unlist(taxon_names)) %>%
+    mutate(
+      taxon_name = rep(names(taxon_names), lengths(taxon_names))[
+        match(taxon_name_raw, unlist(taxon_names))
+      ]
+    )
+
+  effort_raw <- bind_rows(
+    effort_raw %>%
+      mutate(record_basis = "Anything"),
+    effort_raw %>%
+      filter(basisOfRecord == record_bases$Specimen) %>%
+      mutate(record_basis = "Specimen")
+  )
+
+  if (!is.null(geometries)) {
+    effort_raw <- effort_raw %>%
+      mutate(record_id = row_number())
+
+    points <- effort_raw %>%
+      filter(!is.na(decimalLongitude), !is.na(decimalLatitude)) %>%
+      st_as_sf(
+        coords = c("decimalLongitude", "decimalLatitude"),
+        crs = 4326, remove = FALSE
+      )
+
+    geometry_matches <- imap_dfr(
+      geometries,
+      \(geometry, geometry_name) {
+        if (is.null(geometry)) {
+          return(tibble(
+            record_id = effort_raw$record_id,
+            geometry = geometry_name
+          ))
+        }
+
+        matches <- st_intersects(points, geometry)
+
+        tibble(
+          record_id = points$record_id[lengths(matches) > 0],
+          geometry = geometry_name
+        )
+      }
+    )
+
+    effort_raw <- effort_raw %>%
+      inner_join(geometry_matches, by = "record_id")
+  }
+
+  group_vars <- c("year", "record_basis", "taxon_name")
+
+  if (!is.null(geometries)) {
+    group_vars <- c(group_vars, "geometry")
+  }
 
   effort_full <- effort_raw %>%
-    filter(year %in% init_time:curr_time) %>%
-    st_as_sf(coords = c("decimalLongitude", "decimalLatitude"), crs = 4326) %>%
-    mutate(inRange = st_intersects(., range_sf) %>%
-      as.logical() %>%
-      replace_na(., FALSE)) %>%
-    st_drop_geometry() %>%
-    filter(inRange == TRUE) %>%
-    group_by(year) %>%
-    summarise(
-      n_species_a = n_distinct(species),
-      n_species_s = n_distinct(species[basisOfRecord == "PRESERVED_SPECIMEN"]),
-      n_species_o = n_distinct(species[basisOfRecord != "PRESERVED_SPECIMEN"]),
-      n_species_b = n_distinct(species[family == "Pycnonotidae"])
+    distinct(across(all_of(group_vars)), speciesKey) %>%
+    group_by(across(all_of(group_vars))) %>%
+    summarise(n_species = n(), .groups = "drop") %>%
+    pivot_wider(
+      names_from = all_of(setdiff(group_vars, "year")),
+      values_from = n_species
     ) %>%
-    right_join(tibble(year = init_time:curr_time)) %>%
+    right_join(tibble(year = init_time:curr_time), by = "year") %>%
     arrange(year) %>%
-    column_to_rownames("year") %>%
-    mutate(across(everything(), ~ replace_na(.x, 0))) %>%
-    as.data.frame()
+    mutate(across(-year, ~ replace_na(.x, 0)))
 
   weights <- dnorm(-10:10, sd = 2)
 
   effort_full <- effort_full %>%
     mutate(across(
-      everything(),
+      -year,
       \(x) slide_dbl(
         x,
         ~ {
@@ -227,17 +342,40 @@ if (!file.exists("Outputs/Prigogine's Greenbul/effort_full.rds") | overwrite) {
       )
     ))
 
-  effort_full <- as.data.frame(effort_full)
+  effort_full <- effort_full %>%
+    select(-year) %>%
+    as.data.frame()
 } else {
-  effort_full <- readRDS("Outputs/Prigogine's Greenbul/effort_full.rds")
+  effort_full <- readRDS(
+    "Outputs/Case Studies/Alaotra Grebe/effort_full.rds"
+  )
 }
+```
+
+```{r effort-plot}
+#| fig-dpi: 600
+#| fig-width: 8
+#| fig-height: 2
+effort_plot_data <- effort_full %>%
+  mutate(year = init_time:curr_time) %>%
+  pivot_longer(cols = -year, names_to = "variable", values_to = "value")
+
+effort_plot <- ggplot(effort_plot_data) +
+  geom_line(aes(x = year, y = value)) +
+  expand_limits(y = 0) +
+  theme_classic() +
+  labs(x = "Year", y = "Effort") +
+  facet_wrap(~variable, ncol = 4, scales = "free_y") +
+  theme(strip.background = element_blank())
+
+effort_plot
 ```
 
 Save full processed datasets:
 
 ```{r save-data}
-saveRDS(records_full, "Outputs/Prigogine's Greenbul/records_full.rds")
-saveRDS(effort_full, "Outputs/Prigogine's Greenbul/effort_full.rds")
+saveRDS(records_full, "Outputs/Case Studies/Alaotra Grebe/records_full.rds")
+saveRDS(effort_full, "Outputs/Case Studies/Alaotra Grebe/effort_full.rds")
 ```
 
 # Run
@@ -249,8 +387,8 @@ set.seed(1234)
 Run models:
 
 ```{r run-models}
-if (file.exists("Outputs/Prigogine's Greenbul/model_times.rds")) {
-  model_times <- readRDS("Outputs/Prigogine's Greenbul/model_times.rds")
+if (file.exists("Outputs/Case Studies/Alaotra Grebe/model_times.rds")) {
+  model_times <- readRDS("Outputs/Case Studies/Alaotra Grebe/model_times.rds")
 } else {
   model_times <- tibble(
     model = character(), run_time = numeric(),
@@ -262,7 +400,9 @@ for (model in models) {
   model_start <- Sys.time()
   model_ran <- FALSE
 
-  model_file <- file.path("Outputs", "Prigogine's Greenbul", paste0(model, ".rds"))
+  model_file <- file.path(
+    "Outputs", "Case Studies", "Alaotra Grebe", paste0(model, ".rds")
+  )
 
   valid_file <- FALSE
   if (file.exists(model_file)) {
@@ -306,7 +446,12 @@ for (model in models) {
             effort = effort, alpha = alpha, test_time = test_time
           ),
           warning = function(w) {
-            warning_msg <<- c(warning_msg, conditionMessage(w))
+            if (!startsWith(
+              conditionMessage(w),
+              "Posterior inclusion probability"
+            )) {
+              warning_msg <<- c(warning_msg, conditionMessage(w))
+            }
             invokeRestart("muffleWarning")
           }
         ),
@@ -315,6 +460,17 @@ for (model in models) {
           NULL
         }
       )
+
+      if (!is.null(output)) {
+        output$tau_E_posterior <- output$samples %>%
+          as.matrix() %>%
+          as_tibble() %>%
+          count(tau_E, name = "n") %>%
+          mutate(prop = n / sum(n))
+
+        output$posterior_summary <- summary(output)
+        output$samples <- NULL
+      }
 
       i_time <- difftime(Sys.time(), iteration_start, units = "secs") %>%
         as.numeric()
@@ -367,16 +523,13 @@ for (model in models) {
 
     model_times <- model_times %>%
       filter(model != !!model) %>%
-      bind_rows(tibble(
-        model = model, run_time = m_time,
-        end_time = Sys.time()
-      ))
+      bind_rows(tibble(model = model, run_time = m_time, end_time = Sys.time()))
   }
 
   gc()
 }
 
-saveRDS(model_times, "Outputs/Prigogine's Greenbul/model_times.rds")
+saveRDS(model_times, "Outputs/Case Studies/Alaotra Grebe/model_times.rds")
 ```
 
 # Finish
@@ -384,13 +537,10 @@ saveRDS(model_times, "Outputs/Prigogine's Greenbul/model_times.rds")
 Results:
 
 ```{r results}
-model_files <- list.files(
-  "Outputs/Prigogine's Greenbul",
-  pattern = "\\.rds$", full.names = TRUE
+model_files <- file.path(
+  "Outputs/Case Studies/Alaotra Grebe",
+  paste0(models, ".rds")
 )
-model_files <- model_files[!grepl("model_times\\.rds$", model_files)]
-model_files <- model_files[!grepl("records_full\\.rds$", model_files)]
-model_files <- model_files[!grepl("effort_full\\.rds$", model_files)]
 
 all_results <- map_dfr(model_files, function(model_file) {
   results_file <- readRDS(model_file)
@@ -403,7 +553,7 @@ all_results <- map_dfr(model_files, function(model_file) {
   }
 })
 
-model_times <- readRDS("Outputs/Prigogine's Greenbul/model_times.rds")
+model_times <- readRDS("Outputs/Case Studies/Alaotra Grebe/model_times.rds")
 total_time <- sum(model_times$run_time) / 60
 cat(sprintf("Total model execution time: %.2f minutes\n", total_time))
 ```
@@ -428,76 +578,76 @@ ggplot(model_times) +
 # Summary
 
 ```{r summary}
+display_model <- "BA26B4"
+
+p_extant_results <- all_results %>%
+  mutate(p_extant = sapply(.$output, `[[`, "p.extant")) %>%
+  select(-output)
+
+posterior_results <- all_results %>%
+  filter(test_time == max(test_time)) %>%
+  group_by(model) %>%
+  summarise(
+    posterior = list(
+      output %>%
+        extract2(1) %>%
+        use_series(tau_E_posterior)
+    ),
+    .groups = "drop"
+  ) %>%
+  unnest(posterior)
+```
+
+```{r summary-plot-main}
+#| fig-dpi: 600
+#| fig-width: 8
+#| fig-height: 8
+main_results_plot <- ggplot() +
+  geom_line(
+    data = p_extant_results %>% filter(model == display_model),
+    aes(x = test_time, y = p_extant)
+  ) +
+  geom_col(
+    data = posterior_results %>% filter(model == display_model),
+    aes(x = tau_E, y = prop), fill = "black", alpha = 0.1
+  ) +
+  geom_hline(yintercept = alpha, linetype = "dashed") +
+  theme_classic() +
+  labs(x = "Year", y = "P(Extant)")
+
+main_results_plot
+```
+
+```{r summary-plot-full}
 #| fig-dpi: 600
 #| fig-width: 8
 #| fig-height: 2
-all_results <- all_results %>%
-  mutate(model = factor(model, levels = models))
-
-excluded <- all_results %>%
-  left_join(tibble(model = models), ., by = "model") %>%
-  filter(is.na(isextinct)) %>%
-  select(model) %>%
-  unique() %>%
-  mutate(model = factor(model, levels = models))
-
-inc_results <- all_results %>%
-  filter_out(model %in% excluded$model) %>%
-  mutate(model = factor(model, levels = models))
-
-cat("Excluded (NA outputs):", as.character(excluded$model))
-
-results_plot <- ggplot() +
-  geom_point(
-    data = inc_results,
-    aes(x = test_time, y = as.integer(isextinct))
-  ) +
-  geom_line(
-    data = inc_results,
-    aes(x = test_time, y = as.integer(isextinct)), linewidth = 1
-  ) +
+full_results_plot <- ggplot() +
+  geom_line(data = p_extant_results, aes(x = test_time, y = p_extant)) +
+  geom_col(data = posterior_results, aes(x = tau_E, y = prop), fill = "black", alpha = 0.1) +
+  geom_hline(yintercept = alpha, linetype = "dashed") +
   theme_classic() +
+  labs(x = "Year", y = "P(Extant)") +
+  facet_wrap(~model, ncol = 4) +
   theme(
     strip.background = element_blank(),
     strip.text = element_text(family = "mono", face = "bold")
-  ) +
-  labs(
-    x = "Test Time",
-    y = "Extinct (1) / Extant (0)"
   )
 
-results_plot +
-  facet_wrap2(~model,
-    drop = FALSE, ncol = 4, nrow = 1,
-    axes = "all", remove_labels = "all"
-  )
+full_results_plot
 ```
 
 ```{r summary-models}
-curr_extinct <- inc_results %>%
-  filter(test_time == max(test_time))
+all_results %>%
+  filter(model == display_model, test_time == max(test_time)) %>%
+  pull(output) %>%
+  extract2(1)
 
-cat("Extinction inference in final year:")
-curr_extinct %>%
-  group_by(isextinct) %>%
-  tally()
-
-curr_estimate <- curr_extinct %>%
-  filter(model %in% models, !is.na(isextinct)) %>%
-  mutate(estimate = unlist(purrr::map(output, "estimate"))) %>%
-  select(model, estimate)
-
-cat("Estimated extinction times:")
-curr_estimate
-
-curr_interval <- curr_extinct %>%
-  filter(model %in% models, !is.na(isextinct)) %>%
-  mutate(interval = purrr::map(output, ~ .x$cred.int %||% .x$conf.int)) %>%
-  unnest_wider(interval, names_sep = "_") %>%
-  select(model, interval = interval_2)
-
-cat("Estimated upper interval bounds:")
-curr_interval
+all_results %>%
+  filter(model == display_model, test_time == max(test_time)) %>%
+  pull(output) %>%
+  extract2(1) %>%
+  use_series(posterior_summary)
 ```
 
 # Errors, Warnings, etc.
