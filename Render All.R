@@ -46,13 +46,13 @@ style_file(list.files(pattern = ".qmd", recursive = FALSE))
 # render_safe("Simulations - Summary.qmd")
 
 
-# render_safe("Sensitivity - Prior Lag.qmd")
-# render_safe("Sensitivity - Prior Asymptote.qmd")
-# render_safe("Sensitivity - Prior Rate.qmd")
-# render_safe("Sensitivity - Duration.qmd")
-# render_safe("Sensitivity - Sighting Rate.qmd")
-# render_safe("Sensitivity - Alpha.qmd")
-# render_safe("Sensitivity - Summary.qmd")
+render_safe("Sensitivity - Prior Lag.qmd")
+render_safe("Sensitivity - Prior Asymptote.qmd")
+render_safe("Sensitivity - Prior Rate.qmd")
+render_safe("Sensitivity - Duration.qmd")
+render_safe("Sensitivity - Sighting Rate.qmd")
+render_safe("Sensitivity - Alpha.qmd")
+render_safe("Sensitivity - Summary.qmd")
 
 
 render_safe("Case Studies - Alaotra Grebe.qmd")

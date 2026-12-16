@@ -390,8 +390,10 @@ effort_plot <- ggplot(effort_plot_data) +
   expand_limits(y = 0) +
   theme_classic() +
   labs(x = "Year", y = "Effort") +
-  facet_wrap(~variable, ncol = 4, scales = "free_y",
-             labeller = labeller(variable = ~ str_replace_all(.x, "_", " | "))) +
+  facet_wrap(~variable,
+    ncol = 4, scales = "free_y",
+    labeller = labeller(variable = ~ str_replace_all(.x, "_", " | "))
+  ) +
   theme(strip.background = element_blank())
 
 ggsave("FigureS14.svg", effort_plot, width = 9, height = 4)
@@ -679,8 +681,10 @@ full_results_plot <- ggplot() +
   ) +
   geom_col(
     data = posterior_results,
-    aes(x = tau_E, y = prop, group = scenario, 
-        fill = if_else(model %in% c("BA26B1", "BA26B2"), "Null", scenario)),
+    aes(
+      x = tau_E, y = prop, group = scenario,
+      fill = if_else(model %in% c("BA26B1", "BA26B2"), "Null", scenario)
+    ),
     alpha = 0.1, position = "identity"
   ) +
   geom_hline(yintercept = alpha, linetype = "dashed") +
@@ -698,10 +702,12 @@ full_results_plot <- ggplot() +
     strip.text = element_text(family = "mono", face = "bold")
   )
 
-ggsave("FigureS15.svg", full_results_plot, width = 9, height = 2, 
-       device = function(...) {
-         svglite::svglite(..., system_fonts = list(mono = "Courier New"))
-       })
+ggsave("FigureS15.svg", full_results_plot,
+  width = 9, height = 2,
+  device = function(...) {
+    svglite::svglite(..., system_fonts = list(mono = "Courier New"))
+  }
+)
 full_results_plot
 ```
 
