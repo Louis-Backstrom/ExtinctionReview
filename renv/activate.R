@@ -2,9 +2,9 @@
 local({
 
   # the requested version of renv
-  version <- "1.2.4.9000"
-  attr(version, "md5") <- "960d2721a3760f70eef73dc8b40ad819"
-  attr(version, "sha") <- "0f4bc9183271b7fac93569f04146f58434d512e1"
+  version <- "1.3.1.9000"
+  attr(version, "md5") <- "5fb222b3778af63066e7acd0fcff557d"
+  attr(version, "sha") <- "1ca554e79ff7d075de9742ad777ce3f698098f6e"
 
   # the project directory
   project <- Sys.getenv("RENV_PROJECT")
@@ -67,10 +67,19 @@ local({
     # if we're not enabled, we might still need to manually load
     # the user profile here, as R reads the project profile in its place.
     # when R_PROFILE_USER is set, R reads that file and not the project
-    # profile, so sourcing it here would run it a second time
+    # profile, so sourcing it here would run it a second time. the same
+    # goes for a project in the user's home directory, where the project
+    # profile and the user profile are one file
     profile <- "~/.Rprofile"
     override <- Sys.getenv("R_PROFILE_USER", unset = NA)
-    if (is.na(override) && file.exists(profile)) {
+    paths <- normalizePath(
+      c(profile, ".Rprofile"),
+      winslash = "/",
+      mustWork = FALSE
+    )
+
+    running <- identical(paths[[1L]], paths[[2L]])
+    if (is.na(override) && !running && file.exists(profile)) {
       cfg <- Sys.getenv("RENV_CONFIG_USER_PROFILE", unset = "TRUE")
       if (tolower(cfg) %in% c("true", "t", "1"))
         sys.source(profile, envir = globalenv())
