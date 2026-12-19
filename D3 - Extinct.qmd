@@ -13,12 +13,6 @@ lightbox: true
 
 # Setup
 
-Install `dodo` (if needed):
-
-```{r install-dodo, output=FALSE}
-renv::install("Louis-Backstrom/dodo")
-```
-
 ```{r dodo-version}
 cat("Using dodo version", as.character(packageVersion("dodo")))
 ```
@@ -40,14 +34,14 @@ Get models:
 ```{r get-models}
 models <- read_xlsx("EDE Models.xlsx", range = "B2:R50") %>%
   fill(everything(), .direction = "down") %>%
-  filter(`dodo?` == "✓", Uncertainty != "None") %>%
+  filter(`dodo?` == "✓") %>%
   pull(ID)
 ```
 
 Set up parallel processing:
 
 ```{r setup-parallel}
-plan(multisession, workers = floor(availableCores() * 0.5))
+plan(multisession, workers = floor(availableCores() * 0.75))
 # plan(sequential)
 ```
 
@@ -66,6 +60,8 @@ p_i <- 0.7
 p_r <- 0.5
 
 pse <- eps * p_i * p_r
+
+pi_e <- 0.5
 
 certainty_classes <- tibble(
   class = c("X", "Y"),
@@ -94,53 +90,54 @@ rtruncbeta <- function(n, shape1, shape2, min = 0, max = 1) {
 
 create_records <- function(extinction_time, pse, test_time) {
   repeat {
+    counts <- rpois(extinction_time, pse)
+    times <- rep(seq_along(counts), counts)
+
+    invalid_rates <- pse * (1:test_time) / extinction_time
+    invalid_counts <- rpois(test_time, invalid_rates)
+    invalid_times <- rep(seq_along(invalid_counts), invalid_counts)
+
+    classes <- sample(
+      certainty_classes$class,
+      size = length(times),
+      replace = TRUE,
+      prob = c(pi_e, 1 - pi_e)
+    )
+
+    times <- c(times, invalid_times)
+    classes <- c(classes, rep("Y", length(invalid_times)))
+
+    scores <- numeric(length(times))
+
     for (i in seq_len(nrow(certainty_classes))) {
-      beta_pars <- c(certainty_classes$beta_1[i], certainty_classes$beta_2[i])
+      idx <- which(classes == certainty_classes$class[i])
 
-      if (certainty_classes$certain[i] == TRUE) {
-        counts <- rpois(extinction_time, pse)
-      } else {
-        counts <- rpois(test_time, pse)
-      }
-
-      records <- rep(seq_along(counts), counts)
-
-      if (length(records) == 0) {
-        records <- data.frame(
-          time = numeric(0), p_ci_min = numeric(0), p_ci = numeric(0),
-          p_ci_max = numeric(0), class = character(0)
+      if (certainty_classes$certain[i]) {
+        scores[idx] <- rtruncbeta(
+          n = length(idx),
+          shape1 = certainty_classes$beta_1[i],
+          shape2 = certainty_classes$beta_2[i],
+          min = certainty_threshold,
+          max = 1
         )
       } else {
-        if (certainty_classes$certain[i] == TRUE) {
-          scores <- rtruncbeta(
-            n = length(records),
-            shape1 = beta_pars[1],
-            shape2 = beta_pars[2],
-            min = certainty_threshold,
-            max = 1
-          )
-        } else {
-          scores <- rtruncbeta(
-            n = length(records),
-            shape1 = beta_pars[1],
-            shape2 = beta_pars[2],
-            min = 0,
-            max = certainty_threshold
-          )
-        }
-
-        records <- data.frame(
-          time = records, p_ci_min = scores, p_ci = scores,
-          p_ci_max = scores, class = certainty_classes$class[i]
+        scores[idx] <- rtruncbeta(
+          n = length(idx),
+          shape1 = certainty_classes$beta_1[i],
+          shape2 = certainty_classes$beta_2[i],
+          min = 0,
+          max = certainty_threshold
         )
-      }
-
-      if (i == 1) {
-        all_records <- records
-      } else {
-        all_records <- rbind(all_records, records)
       }
     }
+
+    all_records <- data.frame(
+      time = times,
+      p_ci_min = scores,
+      p_ci = scores,
+      p_ci_max = scores,
+      class = classes
+    )
 
     all_records <- sort_by(all_records, ~time)
 
@@ -165,7 +162,7 @@ create_records <- function(extinction_time, pse, test_time) {
 
     dodo_records$umcb <- umcb
 
-    lee1 <- dodo_records$iucn %>%
+    dodo_records$lee1 <- dodo_records$iucn %>%
       mutate(
         certainty = if_else(
           certainty > 0,
@@ -181,10 +178,8 @@ create_records <- function(extinction_time, pse, test_time) {
           certainty_upper > 0,
           floor(certainty_upper * 10) / 10 + 0.10,
           certainty_upper
-        ),
+        )
       )
-
-    dodo_records$lee1 <- lee1
 
     if (length(dodo_records$ccon) > 0) break
   }
@@ -294,8 +289,7 @@ run_model <- function(model, records, surveys, effort, alpha, test_time) {
       priors = list(
         p = list(p1 = c(0, 1), p2 = c(0, 1)),
         q = list(q1 = c(1, 1), q2 = c(0, 1))
-      ),
-      certain = c(1), PXT = NULL, PE = NULL,
+      ), certain = c(1), PXT = NULL, PE = NULL,
       n.iter = 10e3, pb = FALSE
     ),
     "TH13B3" = TH13B3(
@@ -303,8 +297,7 @@ run_model <- function(model, records, surveys, effort, alpha, test_time) {
       priors = list(
         p = list(p1 = c(0, 1), p2 = c(0, 1)),
         q = list(q1 = c(1, 1), q2 = c(0, 1))
-      ),
-      certain = c(1), PXT = NULL, PE = NULL,
+      ), certain = c(1), PXT = NULL, PE = NULL,
       n.iter = 10e3, pb = FALSE
     ),
     "AL14B1" = AL14B1(records = records$cbin),
@@ -634,7 +627,7 @@ cat(sprintf("Total model execution time: %.2f minutes\n", total_time))
 
 ```{r runtime}
 #| fig-dpi: 300
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 4
 ggplot(model_times) +
   geom_col(
@@ -652,20 +645,10 @@ ggplot(model_times) +
 ```{r accuracy}
 models <- read_xlsx("EDE Models.xlsx", range = "B2:R50") %>%
   fill(everything(), .direction = "down") %>%
-  filter(Uncertainty != "None") %>%
   pull(ID)
 
 all_results <- all_results %>%
   mutate(model = factor(model, levels = models))
-
-power_summary <- all_results %>%
-  group_by(model) %>%
-  summarise(
-    early = mean(isextinct[test_time < extinction_time + 10], na.rm = TRUE),
-    later = mean(isextinct[test_time >= extinction_time + 90], na.rm = TRUE)
-  )
-
-saveRDS(power_summary, "Outputs/D3/Extinct/power_summary.rds")
 
 results_summary <- all_results %>%
   group_by(model, test_time, isextinct) %>%
@@ -686,7 +669,7 @@ thresholds <- tibble(
   threshold = rep(NA_real_, length(models))
 )
 
-excluded <- tibble(model = character(0))
+excluded <- tibble(model = c("AL14B2", "BR19F5"))
 
 for (model_i in unique(all_results$model)) {
   estimates <- all_results %>%
@@ -730,11 +713,15 @@ for (model_i in unique(all_results$model)) {
 
   predictions <- bind_rows(predictions, prediction_i)
 
-  threshold <- (qlogis(1 - beta) - accuracy_model_i$coefficients[1]) /
-    accuracy_model_i$coefficients[2] - extinction_time
+  if (accuracy_model_i$coefficients[2] <= 0) {
+    threshold <- Inf
+  } else {
+    threshold <- (qlogis(1 - beta) - accuracy_model_i$coefficients[1]) /
+      accuracy_model_i$coefficients[2]
 
-  if (threshold < 0) {
-    threshold <- 0
+    if (threshold < extinction_time) {
+      threshold <- extinction_time
+    }
   }
 
   thresholds[thresholds$model == model_i, ]$threshold <- threshold
@@ -747,14 +734,6 @@ thresholds <- thresholds %>%
   mutate(model = factor(model, levels = models))
 
 saveRDS(thresholds, "Outputs/D3/Extinct/thresholds.rds")
-
-initials <- predictions %>%
-  filter(test_time == extinction_time) %>%
-  select(model, power = fit) %>%
-  left_join(tibble(model = models), ., by = "model") %>%
-  mutate(model = factor(model, levels = models))
-
-saveRDS(initials, "Outputs/D3/Extinct/initials.rds")
 
 predictions <- predictions %>%
   mutate(model = factor(model, levels = models))
@@ -783,7 +762,7 @@ accuracy_plot <- ggplot() +
   ) +
   geom_vline(
     data = thresholds,
-    aes(xintercept = threshold + extinction_time),
+    aes(xintercept = threshold),
     linetype = "dashed",
     colour = "darkblue"
   ) +
@@ -818,28 +797,28 @@ accuracy_plot <- ggplot() +
 
 ```{r accuracy-portrait}
 #| fig-dpi: 600
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 9
 accuracy_plot +
   facet_wrap2(~model,
-    drop = FALSE, ncol = 3, nrow = 6,
+    drop = FALSE, ncol = 6, nrow = 8,
     axes = "all", remove_labels = "all"
   )
+
+ggsave("FigureS19.svg", width = 9, height = 10, device = function(...) {
+  svglite::svglite(..., system_fonts = list(mono = "Courier New"))
+})
 ```
 
 ```{r accuracy-landscape}
 #| fig-dpi: 600
-#| fig-width: 8
-#| fig-height: 4
+#| fig-width: 9
+#| fig-height: 4.5
 accuracy_plot +
   facet_wrap2(~model,
-    drop = FALSE, ncol = 6, nrow = 3,
+    drop = FALSE, ncol = 8, nrow = 6,
     axes = "all", remove_labels = "all"
   )
-
-ggsave("FigureS15.svg", width = 8, height = 4, device = function(...) {
-  svglite::svglite(..., system_fonts = list(mono = "Courier New"))
-})
 ```
 
 # Errors, Warnings, etc.
@@ -855,5 +834,15 @@ all_results %>%
   filter(is.na(error_msg) == FALSE) %>%
   group_by(model, error_msg) %>%
   tally() %>%
+  print(n = Inf)
+
+all_results %>%
+  group_by(Model = model) %>%
+  summarise(
+    "Issues" = 100 * mean(isextinct %notin% c(TRUE, FALSE)),
+    "Warnings" = 100 * mean(warning),
+    "Errors" = 100 * mean(error)
+  ) %>%
+  filter(Issues > 1 | Warnings > 1 | Errors > 1) %>%
   print(n = Inf)
 ```

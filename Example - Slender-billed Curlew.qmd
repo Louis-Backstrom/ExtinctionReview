@@ -13,12 +13,6 @@ lightbox: true
 
 # Setup
 
-Install `dodo` (if needed):
-
-```{r install-dodo, output=FALSE}
-renv::install("Louis-Backstrom/dodo")
-```
-
 ```{r dodo-version}
 cat("Using dodo version", as.character(packageVersion("dodo")))
 ```
@@ -48,7 +42,7 @@ models <- read_xlsx("EDE Models.xlsx", range = "B2:R50") %>%
 Set up parallel processing:
 
 ```{r setup-parallel}
-plan(multisession, workers = floor(availableCores() * 0.5))
+plan(multisession, workers = floor(availableCores() * 0.75))
 # plan(sequential)
 ```
 
@@ -690,7 +684,7 @@ cat(sprintf("Total model execution time: %.2f minutes\n", total_time))
 
 ```{r runtime}
 #| fig-dpi: 300
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 4
 ggplot(model_times) +
   geom_col(
@@ -718,7 +712,7 @@ all_results <- all_results %>%
 
 excluded <- all_results %>%
   left_join(tibble(model = models), ., by = "model") %>%
-  filter(is.na(isextinct)) %>%
+  filter(is.na(isextinct) | model == "BR19F5") %>%
   select(model) %>%
   unique() %>%
   mutate(model = factor(model, levels = models))
@@ -777,7 +771,7 @@ results_plot <- ggplot() +
 ```{r summary-portrait}
 #| fig-dpi: 600
 #| fig-width: 9
-#| fig-height: 12
+#| fig-height: 9
 results_plot +
   facet_wrap2(~model,
     drop = FALSE, ncol = 6, nrow = 8,
@@ -787,8 +781,8 @@ results_plot +
 
 ```{r summary-landscape}
 #| fig-dpi: 600
-#| fig-width: 12
-#| fig-height: 6
+#| fig-width: 9
+#| fig-height: 4.5
 results_plot +
   facet_wrap2(~model,
     drop = FALSE, ncol = 8, nrow = 6,
@@ -869,4 +863,13 @@ all_results %>%
   group_by(model, error_msg) %>%
   tally() %>%
   print(n = Inf)
+
+all_results %>%
+  group_by(Model = model) %>%
+  summarise(
+    "Issues" = 100 * mean(isextinct %notin% c(TRUE, FALSE)),
+    "Warnings" = 100 * mean(warning),
+    "Errors" = 100 * mean(error)
+  ) %>%
+  filter(Issues > 1 | Warnings > 1 | Errors > 1)
 ```

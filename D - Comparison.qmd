@@ -17,154 +17,38 @@ Load libraries:
 
 ```{r load-libraries}
 library(tidyverse)
+library(readxl)
+library(scales)
 library(ggpubr)
 ```
 
-Load in results from simulations:
+Re-specify relevant parameters:
 
-```{r load-results}
-best_models <- readRDS("Outputs/A/best_models.rds")
-
-D1_power_summary <- readRDS("Outputs/D1/Extinct/power_summary.rds") %>%
-  mutate(best_model = model %in% best_models)
-D2_power_summary <- readRDS("Outputs/D2/Extinct/power_summary.rds") %>%
-  mutate(best_model = model %in% best_models)
-D3_power_summary <- readRDS("Outputs/D3/Extinct/power_summary.rds") %>%
-  mutate(best_model = model %in% best_models)
-D4_power_summary <- readRDS("Outputs/D4/Extinct/power_summary.rds") %>%
-  mutate(best_model = model %in% best_models)
+```{r parameters}
+test_time <- 100
 ```
 
-# Extinct Comparison
+Load in plots:
 
-Compare D1 with D2, D3, and D4:
+```{r load-plots}
+D1_plot <- readRDS("Outputs/D1/comparison_plot.rds") +
+  labs(title = "A) No Invalids")
+D2_plot <- readRDS("Outputs/D2/comparison_plot.rds") +
+  labs(title = "B) Constant Invalids")
+D3_plot <- readRDS("Outputs/D3/comparison_plot.rds") +
+  labs(title = "C) Increasing Invalids")
+```
 
-```{r extinct-comparison}
+# Plot
+
+```{r combined-plot}
 #| fig-dpi: 600
 #| fig-width: 9
-#| fig-height: 9
-D2_joined <- left_join(
-  D1_power_summary,
-  D2_power_summary,
-  by = c("model", "best_model"),
-  suffix = c("_D1", "_D2")
-)
+#| fig-height: 3
+D_plot <- ggarrange(D1_plot, D2_plot, D3_plot, ncol = 3)
 
-D3_joined <- left_join(
-  D1_power_summary,
-  D3_power_summary,
-  by = c("model", "best_model"),
-  suffix = c("_D1", "_D3")
-)
-
-D4_joined <- left_join(
-  D1_power_summary,
-  D4_power_summary,
-  by = c("model", "best_model"),
-  suffix = c("_D1", "_D4")
-)
-
-D1_plot <- ggplot(D1_power_summary) +
-  geom_point(
-    aes(x = early, y = later, colour = best_model),
-    size = 2
-  ) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
-  scale_x_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
-  scale_y_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
-  scale_colour_manual(values = c("TRUE" = "green3", "FALSE" = "black")) +
-  labs(
-    x = "Power Early After Extinction",
-    y = "Power Later After Extinction",
-    title = "A) Null"
-  ) +
-  theme_classic() +
-  theme(legend.position = "none")
-
-D2_plot <- ggplot(D2_joined) +
-  geom_segment(
-    aes(x = early_D1, y = later_D1, xend = early_D2, yend = later_D2),
-    colour = "grey",
-    linewidth = 0.25
-  ) +
-  geom_point(
-    aes(x = early_D1, y = later_D1),
-    colour = "grey",
-    size = 1
-  ) +
-  geom_point(
-    aes(x = early_D2, y = later_D2, colour = best_model),
-    size = 2
-  ) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
-  scale_x_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
-  scale_y_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
-  scale_colour_manual(values = c("TRUE" = "green3", "FALSE" = "black")) +
-  labs(
-    x = "Power Early After Extinction",
-    y = "Power Later After Extinction",
-    title = "B) Matched"
-  ) +
-  theme_classic() +
-  theme(legend.position = "none")
-
-D3_plot <- ggplot(D3_joined) +
-  geom_segment(
-    aes(x = early_D1, y = later_D1, xend = early_D3, yend = later_D3),
-    colour = "grey",
-    linewidth = 0.25
-  ) +
-  geom_point(
-    aes(x = early_D1, y = later_D1),
-    colour = "grey",
-    size = 1
-  ) +
-  geom_point(
-    aes(x = early_D3, y = later_D3, colour = best_model),
-    size = 2
-  ) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
-  scale_x_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
-  scale_y_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
-  scale_colour_manual(values = c("TRUE" = "green3", "FALSE" = "black")) +
-  labs(
-    x = "Power Early After Extinction",
-    y = "Power Later After Extinction",
-    title = "C) Constant"
-  ) +
-  theme_classic() +
-  theme(legend.position = "none")
-
-D4_plot <- ggplot(D4_joined) +
-  geom_segment(
-    aes(x = early_D1, y = later_D1, xend = early_D4, yend = later_D4),
-    colour = "grey",
-    linewidth = 0.25
-  ) +
-  geom_point(
-    aes(x = early_D1, y = later_D1),
-    colour = "grey",
-    size = 1
-  ) +
-  geom_point(
-    aes(x = early_D4, y = later_D4, colour = best_model),
-    size = 2
-  ) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
-  scale_x_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
-  scale_y_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
-  scale_colour_manual(values = c("TRUE" = "green3", "FALSE" = "black")) +
-  labs(
-    x = "Power Early After Extinction",
-    y = "Power Later After Extinction",
-    title = "D) Increasing"
-  ) +
-  theme_classic() +
-  theme(legend.position = "none")
-
-all_plot <- ggarrange(D1_plot, D2_plot, D3_plot, D4_plot, ncol = 2, nrow = 2)
-ggsave("Figure5.svg", all_plot, width = 9, height = 9)
-all_plot
+ggsave("Figure5.svg", D_plot, width = 9, height = 3)
+D_plot
 ```
 
 # Illustrative Figures
@@ -173,7 +57,7 @@ Plot sighting rates:
 
 ```{r sighting-rate-plot}
 #| fig-dpi: 600
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 2
 extinction_time <- 100
 max_test_time <- 200
@@ -184,65 +68,42 @@ p_r <- 0.5
 
 pse <- eps * p_i * p_r
 
+pi_e <- 0.5
+
 D1_rates <- tibble(
-  scenario = "Null",
+  scenario = "No Invalids",
   time = seq(0, max_test_time, by = 1),
-  c_rate = c(
-    rep(pse, extinction_time + 1),
-    rep(0, max_test_time - extinction_time)
-  ),
-  u_rate = c(
-    rep(0, extinction_time + 1),
-    rep(0, max_test_time - extinction_time)
-  )
+  c_rate = if_else(time <= extinction_time, pse * pi_e, 0),
+  u_rate = if_else(time <= extinction_time, pse * (1 - pi_e), 0)
 )
 
 D2_rates <- tibble(
-  scenario = "Matched",
+  scenario = "Constant Invalids",
   time = seq(0, max_test_time, by = 1),
-  c_rate = c(
-    rep(pse, extinction_time + 1),
-    rep(0, max_test_time - extinction_time)
-  ),
-  u_rate = c(
-    rep(pse, extinction_time + 1),
-    rep(0, max_test_time - extinction_time)
-  )
+  c_rate = D1_rates$c_rate,
+  u_rate = D1_rates$u_rate + pse
 )
 
 D3_rates <- tibble(
-  scenario = "Constant",
+  scenario = "Increasing Invalids",
   time = seq(0, max_test_time, by = 1),
-  c_rate = c(
-    rep(pse, extinction_time + 1),
-    rep(0, max_test_time - extinction_time)
-  ),
-  u_rate = rep(pse, max_test_time + 1)
+  c_rate = D1_rates$c_rate,
+  u_rate = D1_rates$u_rate + pse * (0:max_test_time) / extinction_time
 )
 
-D4_rates <- tibble(
-  scenario = "Increasing",
-  time = seq(0, max_test_time, by = 1),
-  c_rate = c(
-    rep(pse, extinction_time + 1),
-    rep(0, max_test_time - extinction_time)
-  ),
-  u_rate = pse * (0:max_test_time) / extinction_time
-)
-
-sighting_rates <- bind_rows(D1_rates, D2_rates, D3_rates, D4_rates) %>%
+sighting_rates <- bind_rows(D1_rates, D2_rates, D3_rates) %>%
   mutate(scenario = factor(scenario, levels = c(
-    "Null", "Matched", "Constant", "Increasing"
+    "No Invalids", "Constant Invalids", "Increasing Invalids"
   )))
 
 D_plot <- ggplot(sighting_rates) +
   geom_step(
-    aes(x = time, y = u_rate),
+    aes(x = time, y = u_rate + 0.005),
     colour = "darkred", linewidth = 1
   ) +
   geom_step(
-    aes(x = time, y = c_rate),
-    colour = "darkblue", linetype = "11", linewidth = 1
+    aes(x = time, y = c_rate - 0.005),
+    colour = "darkblue", linewidth = 1
   ) +
   geom_vline(xintercept = extinction_time, linetype = "dashed") +
   scale_x_continuous(
@@ -251,27 +112,27 @@ D_plot <- ggplot(sighting_rates) +
     name = "Time"
   ) +
   scale_y_continuous(
-    limits = c(0, 1),
-    breaks = c(0, 0.5, 1),
+    limits = c(-0.01, 0.5),
+    breaks = seq(0, 0.5, by = 0.1),
     name = "Sighting Rate"
   ) +
-  facet_wrap(~scenario, ncol = 4, nrow = 1, axes = "all") +
+  facet_wrap(~scenario, ncol = 3, nrow = 1, axes = "all") +
   theme_classic() +
   theme(
     strip.background = element_blank(),
     strip.text = element_text(hjust = 0, size = rel(1.2)),
-    panel.spacing = unit(1.0, "lines")
+    panel.spacing = unit(1, "lines")
   )
 
 D_plot
-ggsave("FigureS3.svg", D_plot, width = 8, height = 2)
+ggsave("FigureS3.svg", D_plot, width = 9, height = 2)
 ```
 
 Plot sighting uncertainty distributions:
 
 ```{r certainty-plot}
 #| fig-dpi: 600
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 4
 rtruncbeta <- function(n, shape1, shape2, min = 0, max = 1) {
   u <- runif(n, pbeta(min, shape1, shape2), pbeta(max, shape1, shape2))
@@ -284,19 +145,15 @@ u_sample <- rtruncbeta(1e6, 25, 1, 0.9, 1)
 certainty_plot <- ggplot() +
   geom_histogram(
     aes(x = c_sample, y = after_stat(density)),
-    binwidth = 0.01,
-    fill = "darkred",
-    boundary = 0
+    binwidth = 0.01, fill = "darkred", boundary = 0
   ) +
   geom_histogram(
     aes(x = u_sample, y = after_stat(density)),
-    binwidth = 0.01,
-    fill = "darkblue",
-    boundary = 1
+    binwidth = 0.01, fill = "darkblue", boundary = 1
   ) +
   labs(x = "Certainty Score", y = "Density") +
   theme_classic()
 
+ggsave("FigureS4.svg", certainty_plot, width = 9, height = 3)
 certainty_plot
-ggsave("FigureS4.svg", certainty_plot, width = 8, height = 4)
 ```

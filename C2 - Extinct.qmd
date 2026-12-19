@@ -13,12 +13,6 @@ lightbox: true
 
 # Setup
 
-Install `dodo` (if needed):
-
-```{r install-dodo, output=FALSE}
-renv::install("Louis-Backstrom/dodo")
-```
-
 ```{r dodo-version}
 cat("Using dodo version", as.character(packageVersion("dodo")))
 ```
@@ -48,7 +42,7 @@ models <- read_xlsx("EDE Models.xlsx", range = "B2:R50") %>%
 Set up parallel processing:
 
 ```{r setup-parallel}
-plan(multisession, workers = floor(availableCores() * 0.5))
+plan(multisession, workers = floor(availableCores() * 0.75))
 # plan(sequential)
 ```
 
@@ -69,11 +63,11 @@ p_i <- 0.7 # from A/B
 p_r <- 0.5 # from A/B
 
 eps_start <- eps
-eps_end <- eps
+eps_end <- 0.9
 eps_rate <- 3
 
 pir_start <- p_i * p_r
-pir_end <- 0.1
+pir_end <- p_i * p_r
 pir_rate <- 3
 
 status <- seq(1:(extinction_time * 2)) <= extinction_time
@@ -85,6 +79,9 @@ epss <- eps_start + (eps_end - eps_start) * plogis(
 pirs <- pir_start + (pir_end - pir_start) * plogis(
   seq(-pir_rate, pir_rate * 2, length.out = extinction_time * 2)
 )
+
+p_is <- sqrt(pirs * p_i / p_r)
+p_rs <- sqrt(pirs * p_r / p_i)
 
 pse <- epss * pirs * status
 
@@ -117,13 +114,13 @@ create_records <- function(extinction_time, pse, test_time) {
   return(records)
 }
 
-create_surveys <- function(test_time, epss, p_i, p_r) {
+create_surveys <- function(test_time, epss, p_is, p_rs) {
   surveys <- tibble(
     time = 1:test_time, survey = FALSE, epsilon = epss[1:test_time],
     epsilon_lower = epss[1:test_time], epsilon_upper = epss[1:test_time],
-    p_i = sqrt(pirs)[1:test_time], p_i_lower = sqrt(pirs)[1:test_time],
-    p_i_upper = sqrt(pirs)[1:test_time], p_r = sqrt(pirs)[1:test_time],
-    p_r_lower = sqrt(pirs)[1:test_time], p_r_upper = sqrt(pirs)[1:test_time]
+    p_i = p_is[1:test_time], p_i_lower = p_is[1:test_time],
+    p_i_upper = p_is[1:test_time], p_r = p_rs[1:test_time],
+    p_r_lower = p_rs[1:test_time], p_r_upper = p_rs[1:test_time]
   )
 
   return(surveys)
@@ -392,7 +389,7 @@ rse_data <- grid %>%
     list(test_time, iteration),
     function(test_time, iteration) {
       records <- create_records(extinction_time, pse, test_time)
-      surveys <- create_surveys(test_time, epss, p_i, p_r)
+      surveys <- create_surveys(test_time, epss, p_is, p_rs)
       effort <- create_effort(test_time, epss)
 
       return(list(records = records, surveys = surveys, effort = effort))
@@ -554,7 +551,7 @@ cat(sprintf("Total model execution time: %.2f minutes\n", total_time))
 
 ```{r runtime}
 #| fig-dpi: 300
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 4
 ggplot(model_times) +
   geom_col(
@@ -596,7 +593,7 @@ thresholds <- tibble(
   threshold = rep(NA_real_, length(models))
 )
 
-excluded <- tibble(model = "AL14B2")
+excluded <- tibble(model = c("AL14B2", "BR19F5"))
 
 for (model_i in unique(all_results$model)) {
   estimates <- all_results %>%
@@ -640,11 +637,15 @@ for (model_i in unique(all_results$model)) {
 
   predictions <- bind_rows(predictions, prediction_i)
 
-  threshold <- (qlogis(1 - beta) - accuracy_model_i$coefficients[1]) /
-    accuracy_model_i$coefficients[2] - extinction_time
+  if (accuracy_model_i$coefficients[2] <= 0) {
+    threshold <- Inf
+  } else {
+    threshold <- (qlogis(1 - beta) - accuracy_model_i$coefficients[1]) /
+      accuracy_model_i$coefficients[2]
 
-  if (threshold > 1e6 | threshold < 0) {
-    threshold <- 0
+    if (threshold < extinction_time) {
+      threshold <- extinction_time
+    }
   }
 
   thresholds[thresholds$model == model_i, ]$threshold <- threshold
@@ -658,16 +659,10 @@ thresholds <- thresholds %>%
 
 saveRDS(thresholds, "Outputs/C2/Extinct/thresholds.rds")
 
-initials <- predictions %>%
-  filter(test_time == extinction_time) %>%
-  select(model, power = fit) %>%
-  left_join(tibble(model = models), ., by = "model") %>%
-  mutate(model = factor(model, levels = models))
-
-saveRDS(initials, "Outputs/C2/Extinct/initials.rds")
-
 predictions <- predictions %>%
   mutate(model = factor(model, levels = models))
+
+saveRDS(predictions, "Outputs/C2/Extinct/predictions.rds")
 
 accuracy_plot <- ggplot() +
   # geom_ribbon(
@@ -691,7 +686,7 @@ accuracy_plot <- ggplot() +
   ) +
   geom_vline(
     data = thresholds,
-    aes(xintercept = threshold + extinction_time),
+    aes(xintercept = threshold),
     linetype = "dashed",
     colour = "darkblue"
   ) +
@@ -726,7 +721,7 @@ accuracy_plot <- ggplot() +
 
 ```{r accuracy-portrait}
 #| fig-dpi: 600
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 9
 accuracy_plot +
   facet_wrap2(~model,
@@ -734,7 +729,7 @@ accuracy_plot +
     axes = "all", remove_labels = "all"
   )
 
-ggsave("FigureS10.svg", width = 8, height = 9, device = function(...) {
+ggsave("FigureS11.svg", width = 9, height = 10, device = function(...) {
   svglite::svglite(..., system_fonts = list(mono = "Courier New"))
 })
 ```
@@ -764,6 +759,16 @@ all_results %>%
   group_by(model, error_msg) %>%
   tally() %>%
   print(n = Inf)
+
+all_results %>%
+  group_by(Model = model) %>%
+  summarise(
+    "Issues" = 100 * mean(isextinct %notin% c(TRUE, FALSE)),
+    "Warnings" = 100 * mean(warning),
+    "Errors" = 100 * mean(error)
+  ) %>%
+  filter(Issues > 1 | Warnings > 1 | Errors > 1) %>%
+  print(n = Inf)
 ```
 
 # Illustrative Figure
@@ -772,13 +777,13 @@ Plot parameters:
 
 ```{r parameters-plot}
 #| fig-dpi: 600
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 2
 eps_plot <- ggplot() +
   geom_step(aes(x = seq_along(epss), y = epss), linewidth = 1) +
   geom_vline(xintercept = extinction_time, linetype = "dashed") +
   lims(x = c(0, max(test_times)), y = c(0, 1)) +
-  labs(x = "Time", y = "Epsilon (ε)", title = "Declining Detectability") +
+  labs(x = "Time", y = "Epsilon (ε)", title = "Increasing Survey Effort") +
   theme_classic()
 
 pir_plot <- ggplot() +
@@ -797,5 +802,5 @@ pse_plot <- ggplot() +
 
 C2_plot <- ggarrange(eps_plot, pir_plot, pse_plot, ncol = 3, nrow = 1)
 C2_plot
-saveRDS(C2_plot, "Outputs/C2/Extinct/C2_sighting_rates.rds")
+saveRDS(C2_plot, "Outputs/C2/Extinct/sighting_rates.rds")
 ```

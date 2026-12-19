@@ -1,0 +1,240 @@
+---
+title: "Scenario D2 | Comparison"
+format: 
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+editor: visual
+execute: 
+  warning: false
+lightbox: true  
+---
+
+# Setup
+
+Load libraries:
+
+```{r load-libraries}
+library(tidyverse)
+library(readxl)
+library(ggpubr)
+library(knitr)
+```
+
+Get list of models which incorporate sighting uncertainty:
+
+```{r load-models}
+uncertain_models <- read_xlsx("EDE Models.xlsx", range = "B2:R50") %>%
+  fill(everything(), .direction = "down") %>%
+  filter(`dodo?` == "✓", `Uncertainty` != "None") %>%
+  pull(ID)
+```
+
+Load in results from Extinct and Extant simulations:
+
+```{r load-results}
+predictions_extinct <- readRDS("Outputs/D2/Extinct/predictions.rds")
+predictions_extant <- readRDS("Outputs/D2/Extant/predictions.rds")
+
+thresholds <- readRDS("Outputs/D2/Extinct/thresholds.rds")
+error_rates <- readRDS("Outputs/D2/Extant/error_rates.rds")
+
+a_thresholds <- readRDS("Outputs/A/Extinct/thresholds.rds")
+a_error_rates <- readRDS("Outputs/A/Extant/error_rates.rds")
+```
+
+Specify "ideal" values for thresholds and error rates:
+
+```{r ideal-values}
+ideal_threshold <- c(100, 125)
+ideal_errorrate <- c(0, 0.1)
+```
+
+Re-specify relevant parameters used in simulations:
+
+```{r parameters}
+extinction_time <- 100
+test_time <- 100
+beta <- 0.2
+```
+
+# Comparison
+
+```{r comparison}
+#| fig-dpi: 600
+#| fig-width: 9
+#| fig-height: 3
+max_threshold <- extinction_time * 2.5
+
+scenario_a <- left_join(a_thresholds, a_error_rates, by = "model") %>%
+  mutate(uncertain_model = model %in% uncertain_models)
+
+scenario_d2 <- left_join(thresholds, error_rates, by = "model") %>%
+  mutate(uncertain_model = model %in% uncertain_models) %>%
+  arrange(uncertain_model) %>%
+  left_join(scenario_a, by = c("model", "uncertain_model"), suffix = c("_d", "_a"))
+
+excluded <- c(
+  scenario_d2 %>%
+    filter(if_any(
+      c(threshold_a, error_rate_a, threshold_d, error_rate_d), is.na
+    )) %>%
+    pull(model) %>%
+    as.character(),
+  "AL14B2", "BR19F5"
+)
+
+scenario_a <- scenario_a %>%
+  filter(!model %in% excluded)
+
+scenario_d2 <- scenario_d2 %>%
+  filter(!model %in% excluded) %>%
+  mutate(
+    best_model = between(threshold_d, ideal_threshold[1], ideal_threshold[2]) &
+      between(error_rate_d, ideal_errorrate[1], ideal_errorrate[2])
+  )
+
+best_models <- scenario_d2 %>%
+  filter(best_model) %>%
+  pull(model)
+
+saveRDS(best_models, "Outputs/D2/best_models.rds")
+
+predictions_extinct <- predictions_extinct %>%
+  filter(!model %in% excluded) %>%
+  mutate(best_model = model %in% best_models)
+
+predictions_extant <- predictions_extant %>%
+  filter(!model %in% excluded) %>%
+  mutate(best_model = model %in% best_models)
+
+print(length(best_models))
+
+best_models_text <- paste0("- ", best_models, collapse = "\n")
+
+header <- paste0(
+  "Models with power threshold < ", ideal_threshold[2],
+  " and Type I error rate < ", ideal_errorrate[2], ":"
+)
+
+asis_output(paste0(header, "\n\n```text\n", best_models_text, "\n```"))
+
+extinct_plot <- ggplot() +
+  geom_line(
+    data = predictions_extinct,
+    aes(
+      x = test_time - extinction_time, y = fit,
+      group = model, colour = best_model
+    ),
+    linewidth = 1, alpha = 0.1
+  ) +
+  geom_line(
+    data = predictions_extinct %>%
+      group_by(test_time) %>%
+      summarise(fit = mean(fit, na.rm = TRUE), .groups = "drop"),
+    aes(x = test_time - extinction_time, y = fit),
+    linewidth = 2
+  ) +
+  geom_hline(yintercept = 1 - beta, linetype = "dashed") +
+  scale_x_continuous(
+    limits = c(0, extinction_time),
+    breaks = seq(0, extinction_time, by = extinction_time / 4),
+    expand = expansion(mult = c(0.05, 0.1))
+  ) +
+  scale_y_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
+  scale_colour_manual(values = c("TRUE" = "green3", "FALSE" = "black")) +
+  theme_classic() +
+  theme(legend.position = "none") +
+  labs(
+    title = "A) Extinct",
+    x = paste0("Time Since Extinction\n(Extinction = ", extinction_time, ")"),
+    y = "Power"
+  )
+
+extant_plot <- ggplot() +
+  geom_line(
+    data = predictions_extant,
+    aes(x = last_time, y = fit, group = model, colour = best_model),
+    linewidth = 1, alpha = 0.1
+  ) +
+  geom_line(
+    data = predictions_extant %>%
+      group_by(last_time) %>%
+      summarise(fit = mean(fit, na.rm = TRUE), .groups = "drop"),
+    aes(x = last_time, y = fit),
+    linewidth = 2
+  ) +
+  scale_x_continuous(
+    limits = c(extinction_time * 0.5, extinction_time),
+    breaks = seq(extinction_time * 0.5, extinction_time,
+      by = extinction_time / 10
+    ),
+    expand = expansion(mult = c(0.05, 0.1))
+  ) +
+  scale_y_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
+  scale_colour_manual(values = c("TRUE" = "green3", "FALSE" = "black")) +
+  theme_classic() +
+  theme(legend.position = "none") +
+  labs(
+    title = "B) Extant",
+    x = paste0("Time of Last Sighting\n(Test Time = ", test_time, ")"),
+    y = "Type I Error Rate"
+  )
+
+comparison_plot <- ggplot(scenario_d2) +
+  annotate(
+    "rect",
+    xmin = ideal_threshold[1], xmax = ideal_threshold[2],
+    ymin = ideal_errorrate[1], ymax = ideal_errorrate[2],
+    colour = "green3", fill = NA
+  ) +
+  geom_segment(
+    aes(
+      x = threshold_a, y = error_rate_a, xend = threshold_d, yend = error_rate_d
+    ),
+    colour = "grey", linewidth = 0.25
+  ) +
+  geom_point(
+    aes(x = threshold_a, y = error_rate_a, fill = uncertain_model),
+    colour = "grey", shape = 21, size = 1
+  ) +
+  geom_point(
+    aes(
+      x = threshold_d, y = error_rate_d,
+      fill = interaction(best_model, uncertain_model), colour = best_model
+    ),
+    shape = 21, size = 2
+  ) +
+  coord_cartesian(
+    xlim = c(extinction_time, max_threshold),
+    ylim = c(0, 1)
+  ) +
+  scale_x_continuous(
+    breaks = seq(extinction_time, max_threshold, by = extinction_time / 2),
+    labels = function(x) x - test_time,
+    expand = expansion(mult = c(0.05, 0.1))
+  ) +
+  scale_y_continuous(breaks = c(0, 0.5, 1)) +
+  scale_fill_manual(values = c(
+    "FALSE" = "white", "TRUE" = "grey",
+    "FALSE.FALSE" = "white", "FALSE.TRUE" = "black",
+    "TRUE.FALSE" = "white", "TRUE.TRUE" = "green3"
+  )) +
+  scale_colour_manual(values = c("TRUE" = "green3", "FALSE" = "black")) +
+  theme_classic() +
+  theme(legend.position = "none") +
+  labs(
+    title = "C) Comparison",
+    x = paste0(
+      "Time to Achieve ", (1 - beta) * 100,
+      "% Power\n(After Extinction)"
+    ),
+    y = "Average Type I Error Rate"
+  )
+
+saveRDS(comparison_plot, "Outputs/D2/comparison_plot.rds")
+
+all_plot <- ggarrange(extinct_plot, extant_plot, comparison_plot, ncol = 3)
+all_plot
+```

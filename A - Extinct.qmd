@@ -13,12 +13,6 @@ lightbox: true
 
 # Setup
 
-Install `dodo` (if needed):
-
-```{r install-dodo, output=FALSE}
-renv::install("Louis-Backstrom/dodo")
-```
-
 ```{r dodo-version}
 cat("Using dodo version", as.character(packageVersion("dodo")))
 ```
@@ -47,7 +41,7 @@ models <- read_xlsx("EDE Models.xlsx", range = "B2:R50") %>%
 Set up parallel processing:
 
 ```{r setup-parallel}
-plan(multisession, workers = floor(availableCores() * 0.5))
+plan(multisession, workers = floor(availableCores() * 0.75))
 # plan(sequential)
 ```
 
@@ -534,7 +528,7 @@ cat(sprintf("Total model execution time: %.2f minutes\n", total_time))
 
 ```{r runtime}
 #| fig-dpi: 300
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 4
 ggplot(model_times) +
   geom_col(
@@ -576,9 +570,29 @@ thresholds <- tibble(
   threshold = rep(NA_real_, length(models))
 )
 
+excluded <- tibble(model = c("AL14B2", "BR19F5"))
+
 for (model_i in unique(all_results$model)) {
   estimates <- all_results %>%
     filter(model == model_i)
+
+  if (mean(is.na(estimates$isextinct)) >= 0.5) {
+    prediction_i <- data.frame(
+      model = model_i,
+      test_time = min(test_times):max(test_times),
+      lci = NA,
+      fit = NA,
+      uci = NA
+    )
+
+    predictions <- bind_rows(predictions, prediction_i)
+
+    thresholds[thresholds$model == model_i, ]$threshold <- NA
+
+    excluded <- bind_rows(excluded, tibble(model = model_i))
+
+    next
+  }
 
   accuracy_model_i <- glm(
     data = estimates,
@@ -600,15 +614,22 @@ for (model_i in unique(all_results$model)) {
 
   predictions <- bind_rows(predictions, prediction_i)
 
-  threshold <- (qlogis(1 - beta) - accuracy_model_i$coefficients[1]) /
-    accuracy_model_i$coefficients[2]
+  if (accuracy_model_i$coefficients[2] <= 0) {
+    threshold <- Inf
+  } else {
+    threshold <- (qlogis(1 - beta) - accuracy_model_i$coefficients[1]) /
+      accuracy_model_i$coefficients[2]
 
-  if (threshold < extinction_time) {
-    threshold <- extinction_time
+    if (threshold < extinction_time) {
+      threshold <- extinction_time
+    }
   }
 
   thresholds[thresholds$model == model_i, ]$threshold <- threshold
 }
+
+excluded <- excluded %>%
+  mutate(model = factor(model, levels = models))
 
 thresholds <- thresholds %>%
   mutate(model = factor(model, levels = models))
@@ -619,9 +640,6 @@ predictions <- predictions %>%
   mutate(model = factor(model, levels = models))
 
 saveRDS(predictions, "Outputs/A/Extinct/predictions.rds")
-
-excluded <- tibble(model = "AL14B2") %>%
-  mutate(model = factor(model, levels = models))
 
 accuracy_plot <- ggplot() +
   # geom_ribbon(
@@ -680,7 +698,7 @@ accuracy_plot <- ggplot() +
 
 ```{r accuracy-portrait}
 #| fig-dpi: 600
-#| fig-width: 8
+#| fig-width: 9
 #| fig-height: 9
 accuracy_plot +
   facet_wrap2(~model,
@@ -688,7 +706,7 @@ accuracy_plot +
     axes = "all", remove_labels = "all"
   )
 
-ggsave("FigureS5.svg", width = 8, height = 9, device = function(...) {
+ggsave("FigureS5.svg", width = 9, height = 10, device = function(...) {
   svglite::svglite(..., system_fonts = list(mono = "Courier New"))
 })
 ```
@@ -717,5 +735,15 @@ all_results %>%
   filter(is.na(error_msg) == FALSE) %>%
   group_by(model, error_msg) %>%
   tally() %>%
+  print(n = Inf)
+
+all_results %>%
+  group_by(Model = model) %>%
+  summarise(
+    "Issues" = 100 * mean(isextinct %notin% c(TRUE, FALSE)),
+    "Warnings" = 100 * mean(warning),
+    "Errors" = 100 * mean(error)
+  ) %>%
+  filter(Issues > 1 | Warnings > 1 | Errors > 1) %>%
   print(n = Inf)
 ```

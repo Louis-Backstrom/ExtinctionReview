@@ -60,13 +60,13 @@
 <line x1='14.03' y1='98.91' x2='252.47' y2='98.91' style='stroke-width: 2.13; stroke: #00008B; stroke-linecap: butt;' />
 <text x='84.16' y='114.14' text-anchor='middle' style='font-size: 8.54px;fill: #00008B; font-family: "Arial";' textLength='40.31px' lengthAdjust='spacingAndGlyphs'>← Time →</text>
 <line x1='154.29' y1='150.70' x2='154.29' y2='16.65' style='stroke-width: 2.13; stroke-linecap: butt;' />
-<text transform='translate(148.17,60.82) rotate(-90)' text-anchor='middle' style='font-size: 8.54px; font-family: "Arial";' textLength='57.88px' lengthAdjust='spacingAndGlyphs'>Extinction Time</text>
+<text transform='translate(148.17,60.82) rotate(-90.00)' text-anchor='middle' style='font-size: 8.54px; font-family: "Arial";' textLength='57.88px' lengthAdjust='spacingAndGlyphs'>Extinction Time</text>
 <line x1='14.03' y1='22.74' x2='14.03' y2='95.86' style='stroke-width: 2.13; stroke: #7F7F7F; stroke-linecap: butt;' />
 <polygon points='11.19,90.95 14.03,95.86 16.86,90.95 ' style='stroke-width: 2.13; stroke: #7F7F7F; stroke-linecap: butt; fill: #7F7F7F;' />
-<text transform='translate(7.91,60.82) rotate(-90)' text-anchor='middle' style='font-size: 8.54px;fill: #7F7F7F; font-family: "Arial";' textLength='38.91px' lengthAdjust='spacingAndGlyphs'>Start Time</text>
+<text transform='translate(7.91,60.82) rotate(-90.00)' text-anchor='middle' style='font-size: 8.54px;fill: #7F7F7F; font-family: "Arial";' textLength='38.91px' lengthAdjust='spacingAndGlyphs'>Start Time</text>
 <line x1='252.47' y1='22.74' x2='252.47' y2='95.86' style='stroke-width: 2.13; stroke: #7F7F7F; stroke-linecap: butt;' />
 <polygon points='249.63,90.95 252.47,95.86 255.30,90.95 ' style='stroke-width: 2.13; stroke: #7F7F7F; stroke-linecap: butt; fill: #7F7F7F;' />
-<text transform='translate(246.35,60.82) rotate(-90)' text-anchor='middle' style='font-size: 8.54px;fill: #7F7F7F; font-family: "Arial";' textLength='36.53px' lengthAdjust='spacingAndGlyphs'>Test Time</text>
+<text transform='translate(246.35,60.82) rotate(-90.00)' text-anchor='middle' style='font-size: 8.54px;fill: #7F7F7F; font-family: "Arial";' textLength='36.53px' lengthAdjust='spacingAndGlyphs'>Test Time</text>
 <circle cx='39.27' cy='98.91' r='3.56' style='stroke-width: 0.71; stroke: #00008B; fill: #00008B;' />
 <circle cx='39.27' cy='98.91' r='3.56' style='stroke-width: 0.71; stroke: #00008B; fill: #00008B;' />
 <circle cx='50.49' cy='98.91' r='3.56' style='stroke-width: 0.71; stroke: #00008B; fill: #00008B;' />
@@ -114,10 +114,10 @@
 <circle cx='510.55' cy='98.91' r='3.56' style='stroke-width: 0.71; stroke: #00008B; fill: #00008B;' />
 <line x1='353.45' y1='22.74' x2='353.45' y2='95.86' style='stroke-width: 2.13; stroke: #7F7F7F; stroke-linecap: butt;' />
 <polygon points='350.62,90.95 353.45,95.86 356.29,90.95 ' style='stroke-width: 2.13; stroke: #7F7F7F; stroke-linecap: butt; fill: #7F7F7F;' />
-<text transform='translate(347.34,60.82) rotate(-90)' text-anchor='middle' style='font-size: 8.54px;fill: #7F7F7F; font-family: "Arial";' textLength='38.91px' lengthAdjust='spacingAndGlyphs'>Start Time</text>
+<text transform='translate(347.34,60.82) rotate(-90.00)' text-anchor='middle' style='font-size: 8.54px;fill: #7F7F7F; font-family: "Arial";' textLength='38.91px' lengthAdjust='spacingAndGlyphs'>Start Time</text>
 <line x1='633.97' y1='22.74' x2='633.97' y2='95.86' style='stroke-width: 2.13; stroke: #7F7F7F; stroke-linecap: butt;' />
 <polygon points='631.14,90.95 633.97,95.86 636.81,90.95 ' style='stroke-width: 2.13; stroke: #7F7F7F; stroke-linecap: butt; fill: #7F7F7F;' />
-<text transform='translate(627.86,60.82) rotate(-90)' text-anchor='middle' style='font-size: 8.54px;fill: #7F7F7F; font-family: "Arial";' textLength='36.53px' lengthAdjust='spacingAndGlyphs'>Test Time</text>
+<text transform='translate(627.86,60.82) rotate(-90.00)' text-anchor='middle' style='font-size: 8.54px;fill: #7F7F7F; font-family: "Arial";' textLength='36.53px' lengthAdjust='spacingAndGlyphs'>Test Time</text>
 <polyline points='516.16,114.14 516.16,114.38 516.22,114.86 516.33,115.34 516.50,115.82 516.72,116.28 517.00,116.74 517.33,117.19 517.72,117.63 518.15,118.05 518.63,118.46 519.16,118.85 519.73,119.22 520.34,119.57 521.00,119.89 521.69,120.20 522.41,120.48 523.17,120.73 523.95,120.96 524.76,121.16 525.59,121.34 526.44,121.48 527.31,121.59 528.19,121.68 529.07,121.73 529.96,121.75 558.90,121.76 559.79,121.80 560.67,121.87 561.54,121.97 562.40,122.10 563.24,122.26 564.06,122.44 564.86,122.66 565.63,122.90 566.37,123.17 567.08,123.46 567.75,123.78 568.38,124.12 568.98,124.48 569.53,124.86 570.03,125.25 570.49,125.67 570.90,126.10 571.26,126.54 571.56,126.99 571.81,127.46 572.01,127.93 572.15,128.41 572.23,128.89 572.26,129.37 572.26,129.37 572.27,129.13 572.32,128.65 572.44,128.17 572.60,127.69 572.83,127.23 573.11,126.77 573.44,126.32 573.82,125.88 574.25,125.46 574.73,125.05 575.26,124.66 575.83,124.29 576.45,123.94 577.10,123.62 577.79,123.31 578.52,123.03 579.27,122.78 580.06,122.55 580.87,122.35 581.70,122.17 582.55,122.03 583.41,121.92 584.29,121.83 585.17,121.78 586.06,121.76 615.01,121.75 615.89,121.71 616.77,121.64 617.64,121.54 618.50,121.41 619.34,121.25 620.16,121.07 620.96,120.85 621.73,120.61 622.47,120.34 623.18,120.05 623.85,119.73 624.49,119.39 625.08,119.03 625.63,118.65 626.14,118.26 626.59,117.84 627.00,117.41 627.36,116.97 627.66,116.51 627.91,116.05 628.11,115.58 628.25,115.10 628.34,114.62 628.36,114.14 628.36,114.14 ' style='stroke-width: 2.13; stroke: #7F7F7F; stroke-linecap: butt;' />
 <text x='572.26' y='114.14' text-anchor='middle' style='font-size: 8.54px;fill: #7F7F7F; font-family: "Arial";' textLength='94.11px' lengthAdjust='spacingAndGlyphs'>Time Since Last Sighting</text>
 <text x='367.48' y='37.97' style='font-size: 11.00px; font-weight: bold; font-style: italic; font-family: "Arial";' textLength='33.62px' lengthAdjust='spacingAndGlyphs'>Extant</text>
