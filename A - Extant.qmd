@@ -151,11 +151,9 @@ run_model <- function(model, records, surveys, effort, alpha, test_time) {
       ), increment = 0.01
     ),
     "RS03F1" = RS03F1(
-      records = records$ccon, alpha = alpha,
-      conf.int = "one-sided", k = ifelse(length(
-        records$ccon
-      ) >= 10, 10, length(records$ccon)),
-      test.time = test_time
+      records = records$ccon, alpha = alpha, conf.int = "one-sided",
+      k = ifelse(length(records$ccon) >= 10, 10, length(records$ccon)),
+      test.time = test_time, record.check = "remove"
     ),
     "SR03F1" = SR03F1(
       records = records$ccon, alpha = alpha,
@@ -240,20 +238,18 @@ run_model <- function(model, records, surveys, effort, alpha, test_time) {
       test.time = test_time, n.iter = 10e3
     ),
     "BR19F2" = BR19F2(
-      records = records$ucon, alpha = alpha, init.time = 1,
-      test.time = test_time, n.iter = 10e3
+      records = records$ucon, alpha = alpha, test.time = test_time, n.iter = 10e3
     ),
     "BR19F3" = BR19F3(
-      records = records$ucon, alpha = alpha, init.time = 1,
-      test.time = test_time, n.iter = 10e3
+      records = records$ucon, alpha = alpha, test.time = test_time,
+      record.check = "remove", n.iter = 10e3
     ),
     "BR19F4" = BR19F4(
       records = records$ucon, alpha = alpha, init.time = 1,
       test.time = test_time, n.iter = 10e3
     ),
     "BR19F5" = BR19F5(
-      records = records$ucon, alpha = alpha, init.time = 1,
-      test.time = test_time, n.iter = 10e3
+      records = records$ucon, alpha = alpha, test.time = test_time, n.iter = 10e3
     ),
     "TH19B1" = TH19B1(
       records = records$iucn, surveys = surveys,

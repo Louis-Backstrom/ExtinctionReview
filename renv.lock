@@ -1915,7 +1915,7 @@
     },
     "dodo": {
       "Package": "dodo",
-      "Version": "1.16.8",
+      "Version": "1.16.10",
       "Source": "GitHub",
       "Type": "Package",
       "Title": "Extinction Models in R",
@@ -1949,7 +1949,7 @@
       "RemoteUsername": "Louis-Backstrom",
       "RemoteRepo": "dodo",
       "RemoteRef": "main",
-      "RemoteSha": "2706c4e193995777cef9aa73052695b168c86d02"
+      "RemoteSha": "c240ab8f7ffb4651c690b120f42f16dc6b952baa"
     },
     "dplyr": {
       "Package": "dplyr",
