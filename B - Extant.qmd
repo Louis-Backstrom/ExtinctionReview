@@ -611,7 +611,7 @@ accuracy_plot <- ggplot(accuracy_results) +
 ```{r accuracy-portrait}
 #| fig-dpi: 600
 #| fig-width: 9
-#| fig-height: 9
+#| fig-height: 10
 accuracy_plot +
   facet_wrap2(~model,
     drop = FALSE, ncol = 6, nrow = 8,
