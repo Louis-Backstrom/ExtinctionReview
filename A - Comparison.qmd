@@ -180,6 +180,6 @@ comparison_plot <- ggplot(scenario_a) +
   )
 
 all_plot <- ggarrange(extinct_plot, extant_plot, comparison_plot, ncol = 3)
-ggsave("Figure2.svg", all_plot, width = 9, height = 3)
+ggsave("Figure2.png", all_plot, width = 9, height = 3, dpi = 300)
 all_plot
 ```

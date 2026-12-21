@@ -178,7 +178,7 @@ extant_plot <- ggplot() +
   theme(legend.position = "none") +
   labs(
     title = "B) Extant",
-    x = paste0("Time of Last Sighting\n(Test Time = ", test_time, ")"),
+    x = paste0("Time of Last Certain Sighting\n(Test Time = ", test_time, ")"),
     y = "Type I Error Rate"
   )
 

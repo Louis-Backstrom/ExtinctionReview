@@ -96,7 +96,7 @@ extant_plot <- ggplot() +
   )
 
 all_plot <- ggarrange(extinct_plot, extant_plot, ncol = 2)
-ggsave("Figure3.svg", all_plot, width = 9, height = 4.5)
+ggsave("Figure3.png", all_plot, width = 9, height = 4.5, dpi = 300)
 all_plot
 ```
 

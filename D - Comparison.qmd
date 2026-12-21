@@ -47,7 +47,7 @@ D3_plot <- readRDS("Outputs/D3/comparison_plot.rds") +
 #| fig-height: 3
 D_plot <- ggarrange(D1_plot, D2_plot, D3_plot, ncol = 3)
 
-ggsave("Figure5.svg", D_plot, width = 9, height = 3)
+ggsave("Figure5.png", D_plot, width = 9, height = 3, dpi = 300)
 D_plot
 ```
 
@@ -125,7 +125,7 @@ D_plot <- ggplot(sighting_rates) +
   )
 
 D_plot
-ggsave("FigureS3.svg", D_plot, width = 9, height = 2)
+ggsave("FigureS3.png", D_plot, width = 9, height = 2, dpi = 300)
 ```
 
 Plot sighting uncertainty distributions:
@@ -154,6 +154,6 @@ certainty_plot <- ggplot() +
   labs(x = "Certainty Score", y = "Density") +
   theme_classic()
 
-ggsave("FigureS4.svg", certainty_plot, width = 9, height = 3)
+ggsave("FigureS4.png", certainty_plot, width = 9, height = 3, dpi = 300)
 certainty_plot
 ```

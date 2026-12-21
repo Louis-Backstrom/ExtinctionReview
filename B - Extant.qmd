@@ -553,18 +553,27 @@ models <- read_xlsx("EDE Models.xlsx", range = "B2:R50") %>%
 all_results <- all_results %>%
   mutate(model = factor(model, levels = models))
 
+excluded <- tibble(model = c("AL14B2", "BR19F5")) %>%
+  bind_rows(
+    .,
+    all_results %>%
+      group_by(model) %>%
+      filter(mean(is.na(isextinct)) >= 0.5) %>%
+      select(model) %>%
+      distinct()
+  ) %>%
+  mutate(model = factor(model, levels = models))
+
 accuracy_results <- all_results %>%
   group_by(model, iteration) %>%
   arrange(test_time) %>%
   mutate(t1_error = replace_na(isextinct, 0)) %>%
   group_by(model, test_time) %>%
   summarise(t1_error_rate = mean(t1_error)) %>%
+  filter_out(model %in% excluded$model) %>%
   mutate(model = factor(model, levels = models))
 
 saveRDS(accuracy_results, "Outputs/B/Extant/accuracy_results.rds")
-
-excluded <- tibble(model = c("AL14B2", "BR19F5")) %>%
-  mutate(model = factor(model, levels = models))
 
 min_test_time <- accuracy_results %>%
   pull(test_time) %>%
@@ -579,11 +588,17 @@ max_test_time <- accuracy_results %>%
   pull(test_time) %>%
   max()
 
-accuracy_plot <- ggplot(accuracy_results) +
+accuracy_plot <- ggplot() +
   geom_line(
+    data = accuracy_results %>% filter_out(model %in% excluded$model),
     aes(x = test_time, y = t1_error_rate)
   ) +
-  geom_label(
+  geom_rect(
+    data = excluded,
+    xmin = -Inf, xmax = Inf, ymin = -Inf, ymax = Inf,
+    inherit.aes = FALSE, fill = "black", alpha = 0.1
+  ) +
+  geom_text(
     data = excluded,
     label = "Excluded", x = mid_test_time,
     y = 0.5, fontface = "italic"
@@ -618,9 +633,7 @@ accuracy_plot +
     axes = "all", remove_labels = "all"
   )
 
-ggsave("FigureS8.svg", width = 9, height = 10, device = function(...) {
-  svglite::svglite(..., system_fonts = list(mono = "Courier New"))
-})
+ggsave("FigureS8.png", width = 9, height = 10, dpi = 300)
 ```
 
 ```{r accuracy-landscape}

@@ -47,7 +47,7 @@ if (
 renv::snapshot()
 
 
-# render_safe("Illustrative Figure.qmd")
+render_safe("Illustrative Figure.qmd")
 
 
 render_safe("A - Extinct.qmd")
@@ -56,7 +56,7 @@ render_safe("A - Comparison.qmd")
 
 
 render_safe("B - Extinct.qmd")
-# render_safe("B - Extant.qmd")
+render_safe("B - Extant.qmd")
 render_safe("B - Comparison.qmd")
 
 

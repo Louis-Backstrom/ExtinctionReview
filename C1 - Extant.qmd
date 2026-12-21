@@ -659,11 +659,13 @@ excluded <- excluded %>%
   mutate(model = factor(model, levels = models))
 
 thresholds <- thresholds %>%
+  filter_out(model %in% excluded$model) %>%
   mutate(model = factor(model, levels = models))
 
 saveRDS(thresholds, "Outputs/C1/Extant/thresholds.rds")
 
 predictions <- predictions %>%
+  filter_out(model %in% excluded$model) %>%
   mutate(model = factor(model, levels = models))
 
 saveRDS(predictions, "Outputs/C1/Extant/predictions.rds")
@@ -671,53 +673,71 @@ saveRDS(predictions, "Outputs/C1/Extant/predictions.rds")
 error_rates <- all_results %>%
   group_by(model, .drop = FALSE) %>%
   summarise(error_rate = mean(isextinct, na.rm = TRUE)) %>%
+  filter_out(model %in% excluded$model) %>%
   mutate(model = factor(model, levels = models))
 
 saveRDS(error_rates, "Outputs/C1/Extant/error_rates.rds")
 
+facet_labels <- error_rates %>%
+  mutate(
+    pct = error_rate * 100,
+    label = if_else(
+      model %in% excluded$model,
+      paste0(model, " (EXCL.)"),
+      paste0(model, " (", mapply(
+        \(x) if (is.na(x)) {
+          "NA"
+        } else {
+          sprintf(
+            paste0(
+              "%.", if (abs(x) < 1) 2 else max(0, 2 - floor(log10(abs(x)))), "f%%"
+            ), x
+          )
+        }, pct
+      ), ")")
+    )
+  ) %>%
+  select(model, label) %>%
+  deframe()
+
 accuracy_plot <- ggplot() +
-  # geom_ribbon(
-  #   data = predictions,
-  #   aes(x = last_time, ymin = lci, ymax = uci),
-  #   alpha = 0.2
-  # ) +
   geom_line(
-    data = predictions,
+    data = predictions %>% filter_out(model %in% excluded$model),
     aes(x = last_time, y = fit),
     linewidth = 1
   ) +
-  geom_rect(
-    data = results_summary,
+  geom_linerange(
+    data = results_summary %>% filter_out(model %in% excluded$model),
     aes(
-      xmin = last_time - 0.5, xmax = last_time + 0.5,
-      ymin = ifelse(isextinct == 0, 0 - prop / 50, 1 - prop / 50),
-      ymax = ifelse(isextinct == 0, 0 + prop / 50, 1 + prop / 50),
-      alpha = 0.1 + (sum_n / max(sum_n)) * 0.4
+      x = last_time,
+      ymin = ifelse(isextinct == 0, -0.1 - prop / 20, 1.1 - prop / 20),
+      ymax = ifelse(isextinct == 0, -0.1 + prop / 20, 1.1 + prop / 20),
+      alpha = sum_n / max(sum_n)
     ),
-    fill = "black"
+    linewidth = 0.7,
+    colour = "black"
   ) +
   geom_vline(
-    data = thresholds,
+    data = thresholds %>% filter_out(model %in% excluded$model),
     aes(xintercept = threshold),
     linetype = "dashed",
     colour = "darkblue"
   ) +
   geom_hline(
-    data = thresholds,
+    data = thresholds %>% filter_out(model %in% excluded$model),
     aes(yintercept = alpha),
     linetype = "dashed",
     colour = "darkblue"
   ) +
-  geom_label(
+  geom_rect(
+    data = excluded,
+    xmin = -Inf, xmax = Inf, ymin = -Inf, ymax = Inf,
+    inherit.aes = FALSE, fill = "black", alpha = 0.1
+  ) +
+  geom_text(
     data = excluded,
     label = "Excluded", x = extinction_time * 0.75,
     y = 0.5, fontface = "italic"
-  ) +
-  geom_text(
-    data = error_rates,
-    aes(label = scales::percent(error_rate, accuracy = 0.1)),
-    x = extinction_time * 0.5, y = alpha * 2,
-    hjust = 0, vjust = 0
   ) +
   scale_x_continuous(
     limits = c(extinction_time * 0.5, extinction_time),
@@ -726,6 +746,7 @@ accuracy_plot <- ggplot() +
   ) +
   scale_y_continuous(breaks = c(0, 0.5, 1)) +
   scale_size_continuous(range = c(0, 1)) +
+  scale_alpha_continuous(limits = c(0, 1), range = c(0.1, 0.9)) +
   theme_classic() +
   theme(
     legend.position = "none", strip.background = element_blank(),
@@ -740,16 +761,14 @@ accuracy_plot <- ggplot() +
 ```{r accuracy-portrait}
 #| fig-dpi: 600
 #| fig-width: 9
-#| fig-height: 9
+#| fig-height: 10
 accuracy_plot +
   facet_wrap2(~model,
-    drop = FALSE, ncol = 6, nrow = 8,
-    axes = "all", remove_labels = "all"
+    drop = FALSE, ncol = 6, nrow = 8, axes = "all",
+    remove_labels = "all", labeller = as_labeller(facet_labels)
   )
 
-ggsave("FigureS10.svg", width = 9, height = 10, device = function(...) {
-  svglite::svglite(..., system_fonts = list(mono = "Courier New"))
-})
+ggsave("FigureS10.png", width = 9, height = 10, dpi = 300)
 ```
 
 ```{r accuracy-landscape}
@@ -758,8 +777,8 @@ ggsave("FigureS10.svg", width = 9, height = 10, device = function(...) {
 #| fig-height: 4.5
 accuracy_plot +
   facet_wrap2(~model,
-    drop = FALSE, ncol = 8, nrow = 6,
-    axes = "all", remove_labels = "all"
+    drop = FALSE, ncol = 8, nrow = 6, axes = "all",
+    remove_labels = "all", labeller = as_labeller(facet_labels)
   )
 ```
 

@@ -537,6 +537,17 @@ models <- read_xlsx("EDE Models.xlsx", range = "B2:R50") %>%
 all_results <- all_results %>%
   mutate(model = factor(model, levels = models))
 
+excluded <- tibble(model = c("AL14B2", "BR19F5")) %>%
+  bind_rows(
+    .,
+    all_results %>%
+      group_by(model) %>%
+      filter(mean(is.na(isextinct)) >= 0.5) %>%
+      select(model) %>%
+      distinct()
+  ) %>%
+  mutate(model = factor(model, levels = models))
+
 accuracy_results <- expand.grid(
   model = models,
   extinction_time = extinction_times
@@ -568,12 +579,10 @@ for (i in 1:nrow(accuracy_results)) {
 }
 
 accuracy_results <- accuracy_results %>%
+  filter_out(model %in% excluded$model) %>%
   mutate(model = factor(model, levels = models))
 
 saveRDS(accuracy_results, "Outputs/B/Extinct/accuracy_results.rds")
-
-excluded <- tibble(model = c("AL14B2", "BR19F5")) %>%
-  mutate(model = factor(model, levels = models))
 
 min_extinction_time <- accuracy_results %>%
   pull(extinction_time) %>%
@@ -588,11 +597,17 @@ max_extinction_time <- accuracy_results %>%
   pull(extinction_time) %>%
   max()
 
-accuracy_plot <- ggplot(accuracy_results) +
+accuracy_plot <- ggplot() +
   geom_line(
+    data = accuracy_results %>% filter_out(model %in% excluded$model),
     aes(x = extinction_time, y = threshold)
   ) +
-  geom_label(
+  geom_rect(
+    data = excluded,
+    xmin = -Inf, xmax = Inf, ymin = -Inf, ymax = Inf,
+    inherit.aes = FALSE, fill = "black", alpha = 0.1
+  ) +
+  geom_text(
     data = excluded, label = "Excluded",
     x = mid_extinction_time, y = 75,
     fontface = "italic"
@@ -619,16 +634,14 @@ accuracy_plot <- ggplot(accuracy_results) +
 ```{r accuracy-portrait}
 #| fig-dpi: 600
 #| fig-width: 9
-#| fig-height: 9
+#| fig-height: 10
 accuracy_plot +
   facet_wrap2(~model,
     drop = FALSE, ncol = 6, nrow = 8,
     axes = "all", remove_labels = "all"
   )
 
-ggsave("FigureS7.svg", width = 9, height = 10, device = function(...) {
-  svglite::svglite(..., system_fonts = list(mono = "Courier New"))
-})
+ggsave("FigureS7.png", width = 9, height = 10, dpi = 300)
 ```
 
 ```{r accuracy-landscape}

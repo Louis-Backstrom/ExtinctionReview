@@ -720,66 +720,88 @@ excluded <- excluded %>%
   mutate(model = factor(model, levels = models))
 
 thresholds <- thresholds %>%
+  filter_out(model %in% excluded$model) %>%
   mutate(model = factor(model, levels = models))
 
 saveRDS(thresholds, "Outputs/D1/Extinct/thresholds.rds")
 
 predictions <- predictions %>%
+  filter_out(model %in% excluded$model) %>%
   mutate(model = factor(model, levels = models))
 
 saveRDS(predictions, "Outputs/D1/Extinct/predictions.rds")
 
+facet_labels <- thresholds %>%
+  mutate(
+    x = threshold - extinction_time,
+    label = if_else(
+      model %in% excluded$model,
+      paste0(model, " (EXCL.)"),
+      paste0(model, " (", mapply(
+        \(x) if (is.na(x)) {
+          "NA"
+        } else {
+          sprintf(
+            paste0("%.", pmax(1, 3 - floor(log10(pmax(abs(x), 1)))), "f"), x
+          )
+        }, x
+      ), ")")
+    )
+  ) %>%
+  select(model, label) %>%
+  deframe()
+
 accuracy_plot <- ggplot() +
-  # geom_ribbon(
-  #   data = predictions,
-  #   aes(x = test_time, ymin = lci, ymax = uci),
-  #   alpha = 0.2
-  # ) +
   geom_line(
-    data = predictions,
-    aes(x = test_time, y = fit),
+    data = predictions %>% filter_out(model %in% excluded$model),
+    aes(x = test_time - extinction_time, y = fit),
     linewidth = 1
   ) +
-  geom_rect(
-    data = results_summary,
+  geom_linerange(
+    data = results_summary %>% filter_out(model %in% excluded$model),
     aes(
-      xmin = test_time - 0.5, xmax = test_time + 0.5,
-      ymin = ifelse(isextinct == 0, 0 - prop / 50, 1 - prop / 50),
-      ymax = ifelse(isextinct == 0, 0 + prop / 50, 1 + prop / 50)
+      x = test_time - extinction_time,
+      ymin = ifelse(isextinct == 0, -0.1 - prop / 20, 1.1 - prop / 20),
+      ymax = ifelse(isextinct == 0, -0.1 + prop / 20, 1.1 + prop / 20)
     ),
-    fill = "black", alpha = 0.5
+    linewidth = 0.7,
+    colour = "grey50"
   ) +
   geom_vline(
-    data = thresholds,
-    aes(xintercept = threshold),
+    data = thresholds %>% filter_out(model %in% excluded$model),
+    aes(xintercept = threshold - extinction_time),
     linetype = "dashed",
     colour = "darkblue"
   ) +
   geom_hline(
-    data = thresholds,
+    data = thresholds %>% filter_out(model %in% excluded$model),
     aes(yintercept = 1 - beta),
     linetype = "dashed",
     colour = "darkblue"
   ) +
-  geom_label(
+  geom_rect(
     data = excluded,
-    label = "Excluded", x = (max(test_times) + extinction_time) / 2,
+    xmin = -Inf, xmax = Inf, ymin = -Inf, ymax = Inf,
+    inherit.aes = FALSE, fill = "black", alpha = 0.1
+  ) +
+  geom_text(
+    data = excluded,
+    label = "Excluded", x = mean(range(test_times)) - extinction_time,
     y = 0.5, fontface = "italic"
   ) +
   scale_x_continuous(
-    limits = c(extinction_time, extinction_time * 2),
-    breaks = c(extinction_time, extinction_time * 1.5, extinction_time * 2),
+    limits = range(test_times) - extinction_time,
+    breaks = c(0, 0.5, 1) * (max(test_times) - extinction_time),
     expand = c(0.1, 0.1)
   ) +
   scale_y_continuous(breaks = c(0, 0.5, 1)) +
-  scale_size_continuous(range = c(0, 1)) +
   theme_classic() +
   theme(
     legend.position = "none", strip.background = element_blank(),
     strip.text = element_text(family = "mono", face = "bold")
   ) +
   labs(
-    x = paste0("Test Time (Extinction at Time ", extinction_time, ")"),
+    x = paste0("Time Since Extinction (Extinction at Time ", extinction_time, ")"),
     y = "Power"
   )
 ```
@@ -787,16 +809,14 @@ accuracy_plot <- ggplot() +
 ```{r accuracy-portrait}
 #| fig-dpi: 600
 #| fig-width: 9
-#| fig-height: 9
+#| fig-height: 10
 accuracy_plot +
   facet_wrap2(~model,
-    drop = FALSE, ncol = 6, nrow = 8,
-    axes = "all", remove_labels = "all"
+    drop = FALSE, ncol = 6, nrow = 8, axes = "all",
+    remove_labels = "all", labeller = as_labeller(facet_labels)
   )
 
-ggsave("FigureS15.svg", width = 9, height = 10, device = function(...) {
-  svglite::svglite(..., system_fonts = list(mono = "Courier New"))
-})
+ggsave("FigureS15.png", width = 9, height = 10, dpi = 300)
 ```
 
 ```{r accuracy-landscape}
@@ -805,8 +825,8 @@ ggsave("FigureS15.svg", width = 9, height = 10, device = function(...) {
 #| fig-height: 4.5
 accuracy_plot +
   facet_wrap2(~model,
-    drop = FALSE, ncol = 8, nrow = 6,
-    axes = "all", remove_labels = "all"
+    drop = FALSE, ncol = 8, nrow = 6, axes = "all",
+    remove_labels = "all", labeller = as_labeller(facet_labels)
   )
 ```
 

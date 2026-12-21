@@ -816,12 +816,12 @@ D_plot <- annotate_figure(
 #| fig-dpi: 600
 #| fig-width: 9
 #| fig-height: 9
-Full_plot <- ggarrange(
+full_plot <- ggarrange(
   A_plot, NULL, B_plot, NULL, C_plot, NULL, D_plot,
   nrow = 7, heights = c(1, 0.1, 1, 0.1, 1, 0.1, 1)
 )
 
-Full_plot
+full_plot
 
-ggsave("Figure1.svg", Full_plot, width = 9, height = 9)
+ggsave("Figure1.png", full_plot, width = 9, height = 9, dpi = 300)
 ```

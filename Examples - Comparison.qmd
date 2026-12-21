@@ -37,6 +37,6 @@ Combine plots:
 #| fig-width: 9
 #| fig-height: 3
 all_plot <- ggarrange(grebe_plot, owlet_plot, curlew_plot, ncol = 3)
-ggsave("Figure6.svg", all_plot, width = 9, height = 3)
+ggsave("Figure6.png", all_plot, width = 9, height = 3, dpi = 300)
 all_plot
 ```

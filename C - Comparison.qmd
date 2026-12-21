@@ -47,7 +47,7 @@ C3_plot <- readRDS("Outputs/C3/comparison_plot.rds") +
 #| fig-height: 3
 C_plot <- ggarrange(C1_plot, C2_plot, C3_plot, ncol = 3)
 
-ggsave("Figure4.svg", C_plot, width = 9, height = 3)
+ggsave("Figure4.png", C_plot, width = 9, height = 3, dpi = 300)
 C_plot
 ```
 
@@ -69,5 +69,5 @@ Combine and plot:
 #| fig-height: 9
 C_plot <- ggarrange(C1_plot, C2_plot, C3_plot, nrow = 3)
 C_plot
-ggsave("FigureS2.svg", C_plot, width = 9, height = 9)
+ggsave("FigureS2.png", C_plot, width = 9, height = 9, dpi = 300)
 ```
