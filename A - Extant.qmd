@@ -101,8 +101,8 @@ create_surveys <- function(test_time, eps, p_i, p_r) {
   return(surveys)
 }
 
-create_effort <- function(test_time, eps) {
-  effort <- rep(eps, test_time)
+create_effort <- function(test_time, pse) {
+  effort <- rep(pse, test_time)
 
   return(effort)
 }
@@ -361,7 +361,7 @@ rse_data <- grid %>%
     function(iteration) {
       records <- create_records(extinction_time, pse, test_time)
       surveys <- create_surveys(test_time, eps, p_i, p_r)
-      effort <- create_effort(test_time, eps)
+      effort <- create_effort(test_time, pse)
 
       return(list(records = records, surveys = surveys, effort = effort))
     }
@@ -652,6 +652,7 @@ error_rates <- all_results %>%
 saveRDS(error_rates, "Outputs/A/Extant/error_rates.rds")
 
 facet_labels <- error_rates %>%
+  left_join(tibble(model = models), ., by = "model") %>%
   mutate(
     pct = error_rate * 100,
     label = if_else(

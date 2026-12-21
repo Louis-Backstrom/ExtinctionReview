@@ -69,5 +69,5 @@ Combine and plot:
 #| fig-height: 9
 C_plot <- ggarrange(C1_plot, C2_plot, C3_plot, nrow = 3)
 C_plot
-ggsave("FigureS2.png", C_plot, width = 9, height = 9, dpi = 300)
+ggsave("FigureS2.png", C_plot, width = 9, height = 5, dpi = 300)
 ```

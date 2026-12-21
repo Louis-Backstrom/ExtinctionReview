@@ -106,8 +106,8 @@ create_surveys <- function(test_time, eps, p_i, p_r) {
   return(surveys)
 }
 
-create_effort <- function(test_time, eps) {
-  effort <- rep(eps, test_time)
+create_effort <- function(test_time, pse) {
+  effort <- rep(pse, test_time)
 
   return(effort)
 }
@@ -399,7 +399,7 @@ for (model in models) {
         {
           records <- create_records(extinction_time, pse, test_time)
           surveys <- create_surveys(test_time, eps, p_i, p_r)
-          effort <- create_effort(test_time, eps)
+          effort <- create_effort(test_time, pse)
 
           warning_msg <- character()
 

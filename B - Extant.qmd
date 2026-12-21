@@ -99,8 +99,8 @@ create_surveys <- function(test_time, eps, p_i, p_r) {
   return(surveys)
 }
 
-create_effort <- function(test_time, eps) {
-  effort <- map(test_times, ~ rep(eps, .x))
+create_effort <- function(test_time, pse) {
+  effort <- map(test_times, ~ rep(pse, .x))
 
   return(effort)
 }
@@ -359,7 +359,7 @@ rse_data <- grid %>%
     function(iteration) {
       records <- create_records(extinction_time, pse, test_times)
       surveys <- create_surveys(test_times, eps, p_i, p_r)
-      effort <- create_effort(test_times, eps)
+      effort <- create_effort(test_times, pse)
 
       return(list(records = records, surveys = surveys, effort = effort))
     }

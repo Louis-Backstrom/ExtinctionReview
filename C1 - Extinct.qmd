@@ -83,7 +83,8 @@ pirs <- pir_start + (pir_end - pir_start) * plogis(
 p_is <- sqrt(pirs * p_i / p_r)
 p_rs <- sqrt(pirs * p_r / p_i)
 
-pse <- epss * pirs * status
+pses <- epss * pirs
+pse <- pses * status
 
 iterations <- 1:10
 test_times <- seq(extinction_time, length(pse), by = 1)
@@ -126,8 +127,8 @@ create_surveys <- function(test_time, epss, p_is, p_rs) {
   return(surveys)
 }
 
-create_effort <- function(test_time, epss) {
-  effort <- epss[1:test_time]
+create_effort <- function(test_time, pses) {
+  effort <- pses[1:test_time]
 
   return(effort)
 }
@@ -386,7 +387,7 @@ rse_data <- grid %>%
     function(test_time, iteration) {
       records <- create_records(extinction_time, pse, test_time)
       surveys <- create_surveys(test_time, epss, p_is, p_rs)
-      effort <- create_effort(test_time, epss)
+      effort <- create_effort(test_time, pses)
 
       return(list(records = records, surveys = surveys, effort = effort))
     }
@@ -663,6 +664,7 @@ predictions <- predictions %>%
 saveRDS(predictions, "Outputs/C1/Extinct/predictions.rds")
 
 facet_labels <- thresholds %>%
+  left_join(tibble(model = models), ., by = "model") %>%
   mutate(
     x = threshold - extinction_time,
     label = if_else(
