@@ -240,8 +240,7 @@ run_model <- function(model, records, surveys, effort, alpha, test_time) {
     ),
     "RS03F1" = RS03F1(
       records = records$ccon, alpha = alpha, conf.int = "one-sided",
-      k = ifelse(length(records$ccon) >= 10, 10, length(records$ccon)),
-      test.time = test_time, record.check = "remove"
+      k = NULL, test.time = test_time, record.check = "remove"
     ),
     "SR03F1" = SR03F1(
       records = records$ccon, alpha = alpha,
@@ -863,13 +862,11 @@ all_results %>%
   tally() %>%
   print(n = Inf)
 
-all_results %>%
-  group_by(Model = model) %>%
+issues <- all_results %>%
+  group_by(Model = model, Scenario = "D1 | Extant") %>%
   summarise(
     "Issues" = 100 * mean(isextinct %notin% c(TRUE, FALSE)),
-    "Warnings" = 100 * mean(warning),
-    "Errors" = 100 * mean(error)
-  ) %>%
-  filter(Issues > 1 | Warnings > 1 | Errors > 1) %>%
-  print(n = Inf)
+    .groups = "drop_last"
+  )
+saveRDS(issues, "Outputs/D1/Extant/issues.rds")
 ```

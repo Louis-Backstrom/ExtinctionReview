@@ -484,7 +484,6 @@ C2_Extant_plot <- ggplot() +
   ) +
   lims(x = c(0, 50), y = c(0.85, 1.25)) +
   theme_void()
-
 ```
 
 ## C3 Extinct
