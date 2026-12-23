@@ -23,18 +23,39 @@ library(ggpubr)
 Load in results from Extinct and Extant simulations:
 
 ```{r load-results}
-best_models <- readRDS("Outputs/A/best_models.rds")
-
-extinct_results <- readRDS("Outputs/B/Extinct/accuracy_results.rds") %>%
-  mutate(best_model = model %in% best_models)
-extant_results <- readRDS("Outputs/B/Extant/accuracy_results.rds") %>%
-  mutate(best_model = model %in% best_models)
+extinct_results <- readRDS("Outputs/B/Extinct/accuracy_results.rds")
+extant_results <- readRDS("Outputs/B/Extant/accuracy_results.rds")
 ```
 
 Re-specify relevant parameters used in simulations:
 
 ```{r parameters}
 beta <- 0.2
+```
+
+Identify best-performing models:
+
+```{r performance}
+left_join(
+  extinct_results %>% 
+    group_by(model) %>% 
+    summarise(threshold = max(threshold)),
+  extant_results %>% 
+    group_by(model) %>% 
+    summarise(error_rate = max(t1_error_rate)),
+  by = "model"
+) %>% 
+  mutate(
+    threshold = sprintf(
+      "%.*f", pmax(0, 3 - floor(log10(pmax(abs(threshold), 1)))), threshold
+    ),
+    error_rate = sprintf("%.2f", error_rate)
+  ) %>%
+  complete(model) %>% 
+  arrange(model) %>% 
+  select("Model" = model, "Time to 80% Power" = threshold, 
+         "Type I Error Rate" = error_rate) %>% 
+  write_csv("Outputs/B/summary.csv")
 ```
 
 # Comparison
@@ -46,19 +67,11 @@ beta <- 0.2
 extinct_plot <- ggplot() +
   geom_line(
     data = extinct_results,
-    aes(x = extinction_time, y = threshold, group = model, colour = best_model),
+    aes(x = extinction_time, y = threshold, group = model),
     linewidth = 1,
     alpha = 0.1
   ) +
-  geom_line(
-    data = extinct_results %>%
-      group_by(extinction_time) %>%
-      summarise(threshold = mean(threshold, na.rm = TRUE)),
-    aes(x = extinction_time, y = threshold),
-    linewidth = 2
-  ) +
   scale_y_continuous(limits = c(0, 150)) +
-  scale_colour_manual(values = c("TRUE" = "green3", "FALSE" = "black")) +
   theme_classic() +
   theme(
     legend.position = "none",
@@ -74,19 +87,11 @@ extinct_plot <- ggplot() +
 extant_plot <- ggplot() +
   geom_line(
     data = extant_results,
-    aes(x = test_time, y = t1_error_rate, group = model, colour = best_model),
+    aes(x = test_time, y = t1_error_rate, group = model),
     linewidth = 1,
     alpha = 0.1
   ) +
-  geom_line(
-    data = extant_results %>%
-      group_by(test_time) %>%
-      summarise(t1_error_rate = mean(t1_error_rate, na.rm = TRUE)),
-    aes(x = test_time, y = t1_error_rate),
-    linewidth = 2
-  ) +
   scale_y_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
-  scale_colour_manual(values = c("TRUE" = "green3", "FALSE" = "black")) +
   theme_classic() +
   theme(legend.position = "none") +
   labs(

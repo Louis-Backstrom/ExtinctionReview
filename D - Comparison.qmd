@@ -28,6 +28,34 @@ Re-specify relevant parameters:
 test_time <- 100
 ```
 
+Identify best-performing models:
+
+```{r performance}
+bind_rows(
+  readRDS("Outputs/D1/summary.rds"),
+  readRDS("Outputs/D2/summary.rds"),
+  readRDS("Outputs/D3/summary.rds")
+) %>% 
+  group_by(model) %>% 
+  summarise(threshold = max(threshold),
+            error_rate = max(error_rate)) %>% 
+  mutate(
+    threshold = sprintf(
+      "%.*f",
+      ifelse(is.finite(threshold),
+             pmax(0, 3 - floor(log10(pmax(abs(threshold), 1)))),
+             0),
+      threshold
+    ),
+    error_rate = sprintf("%.2f", error_rate)
+  ) %>%
+  complete(model) %>% 
+  arrange(model) %>% 
+  select("Model" = model, "Time to 80% Power" = threshold, 
+         "Type I Error Rate" = error_rate) %>% 
+  write_csv("Outputs/D1/summary.csv")
+```
+
 Load in plots:
 
 ```{r load-plots}

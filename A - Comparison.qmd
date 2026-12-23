@@ -79,6 +79,20 @@ header <- paste0(
 
 asis_output(paste0(header, "\n\n```text\n", best_models, "\n```"))
 
+scenario_a %>% 
+  mutate(threshold = threshold - extinction_time) %>% 
+  mutate(
+    threshold = sprintf(
+      "%.*f", pmax(0, 3 - floor(log10(pmax(abs(threshold), 1)))), threshold
+      ),
+    error_rate = sprintf("%.2f", error_rate)
+  ) %>%
+  complete(model) %>% 
+  arrange(model) %>% 
+  select("Model" = model, "Time to 80% Power" = threshold, 
+         "Type I Error Rate" = error_rate) %>% 
+  write_csv("Outputs/A/summary.csv")
+
 extinct_plot <- ggplot() +
   geom_line(
     data = predictions_extinct,
@@ -88,13 +102,6 @@ extinct_plot <- ggplot() +
     ),
     linewidth = 1,
     alpha = 0.1
-  ) +
-  geom_line(
-    data = predictions_extinct %>%
-      group_by(test_time) %>%
-      summarise(fit = mean(fit, na.rm = TRUE)),
-    aes(x = test_time - extinction_time, y = fit),
-    linewidth = 2
   ) +
   geom_hline(yintercept = 1 - beta, linetype = "dashed") +
   scale_x_continuous(
@@ -119,13 +126,6 @@ extant_plot <- ggplot() +
     aes(x = last_time, y = fit, group = model, colour = best_model),
     linewidth = 1,
     alpha = 0.1
-  ) +
-  geom_line(
-    data = predictions_extant %>%
-      group_by(last_time) %>%
-      summarise(fit = mean(fit, na.rm = TRUE)),
-    aes(x = last_time, y = fit),
-    linewidth = 2
   ) +
   scale_x_continuous(
     limits = c(extinction_time * 0.5, extinction_time),
