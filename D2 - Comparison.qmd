@@ -120,11 +120,11 @@ header <- paste0(
 
 asis_output(paste0(header, "\n\n```text\n", best_models_text, "\n```"))
 
-scenario_d2 %>% 
-  select(model, "threshold" = threshold_d, "error_rate" = error_rate_d) %>% 
-  mutate(threshold = threshold - extinction_time, scenario = "D2") %>% 
-  complete(model) %>% 
-  arrange(model) %>% 
+scenario_d2 %>%
+  select(model, "threshold" = threshold_d, "error_rate" = error_rate_d) %>%
+  mutate(threshold = threshold - extinction_time, scenario = "D2") %>%
+  complete(model) %>%
+  arrange(model) %>%
   saveRDS("Outputs/D2/summary.rds")
 
 extinct_plot <- ggplot() +

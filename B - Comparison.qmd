@@ -37,24 +37,26 @@ Identify best-performing models:
 
 ```{r performance}
 left_join(
-  extinct_results %>% 
-    group_by(model) %>% 
+  extinct_results %>%
+    group_by(model) %>%
     summarise(threshold = max(threshold)),
-  extant_results %>% 
-    group_by(model) %>% 
+  extant_results %>%
+    group_by(model) %>%
     summarise(error_rate = max(t1_error_rate)),
   by = "model"
-) %>% 
+) %>%
   mutate(
     threshold = sprintf(
       "%.*f", pmax(0, 3 - floor(log10(pmax(abs(threshold), 1)))), threshold
     ),
     error_rate = sprintf("%.2f", error_rate)
   ) %>%
-  complete(model) %>% 
-  arrange(model) %>% 
-  select("Model" = model, "Time to 80% Power" = threshold, 
-         "Type I Error Rate" = error_rate) %>% 
+  complete(model) %>%
+  arrange(model) %>%
+  select(
+    "Model" = model, "Time to 80% Power" = threshold,
+    "Type I Error Rate" = error_rate
+  ) %>%
   write_csv("Outputs/B/summary.csv")
 ```
 
